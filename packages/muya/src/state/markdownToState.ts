@@ -12,6 +12,7 @@ import type {
 } from './types';
 import { firstWordOfInfo, parseFenceLine } from '../utils';
 import { createDiagramState, diagramTypeOfLang } from '../utils/diagram/fence';
+import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
 
@@ -27,6 +28,7 @@ interface IMarkdownToStateOptions {
     frontMatter: boolean;
     multilineBlockquote?: boolean;
     githubAlerts?: boolean;
+    fancyLists?: boolean;
 };
 
 const DEFAULT_OPTIONS = {
@@ -69,6 +71,7 @@ export class MarkdownToState {
             frontMatter = true,
             multilineBlockquote = false,
             githubAlerts = false,
+            fancyLists = false,
         } = this._options;
 
         // Synthetic block-end markers make this stream wider than the lexer output.
@@ -81,6 +84,7 @@ export class MarkdownToState {
             texMathDoubleBackslash,
             multilineBlockquote,
             githubAlerts,
+            fancyLists,
         });
 
         const states: TState[] = [];
@@ -230,6 +234,8 @@ export class MarkdownToState {
         const markers = sourceMarkers.every((marker): marker is string => !!marker)
             ? { sourceMarkers }
             : {};
+        const delimiter = token.delimiter ?? toListDelimiter(bulletMarkerOrDelimiter);
+        const style = token.style && token.style !== 'decimal' ? { style: token.style } : {};
 
         if (listType === 'order') {
             return {
@@ -237,7 +243,8 @@ export class MarkdownToState {
                 meta: {
                     loose,
                     start: orderStart,
-                    delimiter: bulletMarkerOrDelimiter || '.',
+                    delimiter,
+                    ...style,
                     ...markers,
                 },
                 children: [],
@@ -252,7 +259,8 @@ export class MarkdownToState {
                             ordered: true,
                             loose,
                             start: orderStart,
-                            delimiter: bulletMarkerOrDelimiter || '.',
+                            delimiter,
+                            ...style,
                             ...markers,
                         },
                         children: [],
@@ -399,19 +407,22 @@ export class MarkdownToState {
     }
 
     private _buildHeadingState(token: Extract<TBlockToken, { type: 'heading' }>): IAtxHeadingState | ISetextHeadingState {
-        const { headingStyle, depth, text, marker } = token;
+        const { headingStyle, depth } = token;
+        const raw = token.raw.replace(/\n+$/, '');
         if (headingStyle === 'atx') {
             return {
                 name: 'atx-heading',
                 meta: { level: depth },
-                text: `${'#'.repeat(+depth)} ${text}`,
+                text: raw,
             };
         }
 
+        const underlineStart = raw.lastIndexOf('\n');
         return {
             name: 'setext-heading',
-            meta: { level: depth, underline: marker },
-            text,
+            meta: { level: depth },
+            text: raw.slice(0, underlineStart),
+            syntax: { underline: raw.slice(underlineStart + 1) },
         };
     }
 

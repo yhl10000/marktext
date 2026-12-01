@@ -8,12 +8,14 @@ export interface IRenderToStaticHTMLOptions {
     texMathGfm?: boolean;
     texMathSingleBackslash?: boolean;
     texMathDoubleBackslash?: boolean;
+    cjkEmphasis?: boolean;
     superSubScript?: boolean;
     frontMatter?: boolean;
     highlightSyntax?: boolean;
     inlineDiff?: boolean;
     multilineBlockquote?: boolean;
     githubAlerts?: boolean;
+    fancyLists?: boolean;
     // Disabling sanitization permits untrusted HTML; intended only for spec conformance runners.
     sanitize?: boolean;
 }
@@ -52,12 +54,14 @@ export function renderToStaticHTML(
         texMathGfm: options.texMathGfm ?? false,
         texMathSingleBackslash: options.texMathSingleBackslash ?? false,
         texMathDoubleBackslash: options.texMathDoubleBackslash ?? false,
+        cjkEmphasis: options.cjkEmphasis ?? true,
         superSubScript: options.superSubScript ?? true,
         frontMatter: options.frontMatter ?? false,
         highlightSyntax: options.highlightSyntax ?? false,
         inlineDiff: options.inlineDiff ?? false,
         multilineBlockquote: options.multilineBlockquote ?? false,
         githubAlerts: options.githubAlerts ?? false,
+        fancyLists: options.fancyLists ?? false,
     });
 
     // Transform footnotes before DOMPurify strips their data-identifier markers.

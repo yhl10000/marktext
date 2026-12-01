@@ -31,7 +31,7 @@ const keybindings: Map<string, string> = new Map([
   ['edit.copy-as-html', ''],
   ['edit.paste-as-plaintext', 'Command+Shift+V'],
   ['edit.select-all', 'Command+A'],
-  ['edit.duplicate', 'Command+Option+D'],
+  ['edit.duplicate', 'Shift+Command+E'],
   ['edit.create-paragraph', 'Shift+Command+N'],
   ['edit.delete-paragraph', 'Shift+Command+D'],
   ['edit.find', 'Command+F'],
@@ -68,7 +68,8 @@ const keybindings: Map<string, string> = new Map([
   ['format.superscript', ''],
   ['format.subscript', ''],
   ['format.highlight', 'Shift+Command+H'],
-  ['format.inline-code', 'Command+`'],
+  // Leave Command+` available for macOS window cycling (#3085).
+  ['format.inline-code', 'Control+Command+C'],
   ['format.inline-math', 'Shift+Command+M'],
   ['format.strike', 'Command+D'],
   ['format.hyperlink', 'Command+L'],
@@ -108,7 +109,8 @@ const keybindings: Map<string, string> = new Map([
   ['tabs.switchToEighth', 'Ctrl+8'],
   ['tabs.switchToNinth', 'Ctrl+9'],
   ['tabs.switchToTenth', 'Ctrl+0'],
-  ['file.quick-open', 'Command+P']
+  ['file.quick-open', 'Command+P'],
+  ['file.quick-open-recent', 'Control+R']
 ])
 
 export default keybindings

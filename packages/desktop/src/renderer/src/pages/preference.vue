@@ -1,5 +1,8 @@
 <template>
-  <div class="pref-container">
+  <div
+    class="pref-container"
+    :class="{ 'is-mac': isMac }"
+  >
     <title-bar v-if="showCustomTitleBar" />
     <side-bar />
     <div
@@ -22,20 +25,16 @@ import { storeToRefs } from 'pinia'
 import TitleBar from '@/prefComponents/common/titlebar.vue'
 import SideBar from '@/prefComponents/sideBar/index.vue'
 import { addThemeStyle } from '@/util/theme'
+import { useSettingLocation } from '@/prefComponents/settingLocation'
 import { DEFAULT_STYLE } from '@/config'
 import { isMac } from '@/util'
 
+useSettingLocation()
 const preferencesStore = usePreferencesStore()
 
 const { theme, titleBarStyle } = storeToRefs(preferencesStore)
 
-const showCustomTitleBar = computed<boolean>(() => {
-  // Always show the custom title bar on macOS to provide a close button
-  if (isMac) {
-    return true
-  }
-  return titleBarStyle.value === 'custom'
-})
+const showCustomTitleBar = computed(() => !isMac && titleBarStyle.value === 'custom')
 
 watch(theme, (newValue, oldValue) => {
   if (newValue !== oldValue) {
@@ -66,6 +65,10 @@ onMounted(() => {
   left: 0;
   display: flex;
   background: var(--editorBgColor);
+
+  &.is-mac .pref-sidebar {
+    padding-top: var(--titleBarHeight);
+  }
 
   & h1,
   & h2,
@@ -116,6 +119,7 @@ onMounted(() => {
       -webkit-app-region: drag;
     }
     & .pref-setting {
+      container-type: inline-size;
       padding: 50px 40px;
       padding-top: var(--titleBarHeight);
       flex: 1;
@@ -138,5 +142,19 @@ onMounted(() => {
     margin-top: var(--titleBarHeight);
     padding-top: 0;
   }
+}
+</style>
+
+<style>
+.is-search-target {
+  animation: preference-location 1.8s ease-out;
+  outline-offset: 5px;
+}
+@keyframes preference-location {
+  from { outline: 2px solid var(--themeColor); }
+  to { outline: 2px solid transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-search-target { animation-duration: 0.1s; }
 }
 </style>

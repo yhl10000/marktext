@@ -1,24 +1,23 @@
+import type Parent from '../block/base/parent';
 import type { Muya } from '../muya';
 import type { Nullable } from '../types';
 import type { IClipboardPayload } from './copyData';
 import Format from '../block/base/format';
 import { classifyInputKind } from '../history';
 import { isClipboardEvent, isInputEvent, isKeyboardEvent } from '../utils';
-import { getClipboardData, writeClipboardData } from './copyData';
+import { getBlockClipboardData, getClipboardData, writeClipboardData } from './copyData';
 import { cutSelection, deleteTableSelection, insertTextAtCursor } from './cut';
 import { pastePlainText, pasteSelection } from './paste';
 import { pasteImageSrc } from './pasteImage';
 import { CopyType, PasteType } from './types';
 
-// Modifier shortcuts such as Ctrl+C must never delete a cross-block selection (#3491).
+// Only editing keys may replace the selection; unknown hardware/navigation keys
+// must stay harmless (#5900), as must modifier shortcuts such as Ctrl+C (#3491).
 export function shouldCrossBlockCut(key: string, metaKey: boolean, ctrlKey: boolean): boolean {
-    if (/Alt|Option|Meta|Shift|CapsLock|ArrowUp|ArrowDown|ArrowLeft|ArrowRight/.test(key))
-        return false;
-
     if (metaKey || ctrlKey)
         return false;
 
-    return true;
+    return key === 'Backspace' || key === 'Delete' || key === 'Enter' || Array.from(key).length === 1;
 }
 
 const FOREIGN_INPUT_TYPES = new Set([
@@ -109,7 +108,7 @@ class Clipboard {
                 return;
             }
 
-            const { isSelectionInSameBlock } = this.selection.getSelection() ?? {};
+            const { isSelectionInSameBlock } = this.selection.getTextSelection() ?? {};
             if (isSelectionInSameBlock)
                 return;
 
@@ -143,7 +142,7 @@ class Clipboard {
             if (replacement == null || document.getSelection()?.isCollapsed !== false)
                 return;
 
-            if (this.selection.getSelection()?.isSelectionInSameBlock !== false)
+            if (this.selection.getTextSelection()?.isSelectionInSameBlock !== false)
                 return;
 
             event.preventDefault();
@@ -163,8 +162,8 @@ class Clipboard {
         eventCenter.attachDOMEvent(document, 'copy', copyCutHandler);
         eventCenter.attachDOMEvent(document, 'cut', copyCutHandler);
         eventCenter.attachDOMEvent(document, 'paste', pasteHandler);
-        eventCenter.attachDOMEvent(document, 'keydown', keydownHandler);
-        eventCenter.attachDOMEvent(document, 'beforeinput', beforeInputHandler);
+        eventCenter.attachDOMEvent(document, 'keydown', event => this.muya.transact(() => keydownHandler(event)));
+        eventCenter.attachDOMEvent(document, 'beforeinput', event => this.muya.transact(() => beforeInputHandler(event)));
     }
 
     getClipboardData(): IClipboardPayload {
@@ -178,7 +177,7 @@ class Clipboard {
     cutHandler(): void {
         if (!this.muya.canMutate)
             return;
-        cutSelection(this);
+        this.muya.transact(() => cutSelection(this));
     }
 
     pasteHandler(
@@ -209,11 +208,34 @@ class Clipboard {
         this.copyType = CopyType.NORMAL;
     }
 
+    // Copies the whole block; resolves false when the clipboard refuses the write. Uses the
+    // Clipboard API, not execCommand: the block menu has taken focus from the editor (#5808).
+    async copyBlockAs(block: Parent, copyType: CopyType): Promise<boolean> {
+        const { html, text } = getBlockClipboardData(this, block, copyType);
+        try {
+            if (html) {
+                await navigator.clipboard.write([new ClipboardItem({
+                    'text/html': new Blob([html], { type: 'text/html' }),
+                    'text/plain': new Blob([text], { type: 'text/plain' }),
+                })]);
+            }
+            else {
+                await navigator.clipboard.writeText(text);
+            }
+            return true;
+        }
+        catch {
+            return false;
+        }
+    }
+
     // Read explicitly: Chromium no longer dispatches paste for execCommand('paste').
     async pasteAsPlainText(): Promise<void> {
-        const target = this.selection.getSelection()?.anchor.block;
+        const target = this.selection.getTextSelection()?.anchor.block;
         const text = await this._readClipboardText();
-        if (this.muya.isReadOnly || !this.muya.isBlockInDocument(target) || this.selection.getSelection()?.anchor.block !== target)
+        if (this.muya.isReadOnly || !this.muya.isBlockInDocument(target))
+            return;
+        if (this.selection.getTextSelection()?.anchor.block !== target)
             return;
         if (text)
             await pastePlainText(this, text);

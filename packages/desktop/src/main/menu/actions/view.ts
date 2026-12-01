@@ -1,6 +1,7 @@
-import { ipcMain, type BrowserWindow, type Menu, type MenuItem } from 'electron'
+import { ipcMain, type BrowserWindow, type Menu } from 'electron'
 import { COMMANDS } from '../../commands'
 import type { CommandManager } from '../../commands'
+import { requireMenuItem } from '../lookup'
 
 type Win = BrowserWindow | null | undefined
 
@@ -10,12 +11,6 @@ const focusModeMenuItemId = 'focusModeMenuItem'
 const toggleTypeMode = (win: Win, type: string): void => {
   if (win && win.webContents) {
     win.webContents.send('mt::toggle-view-mode-entry', type)
-  }
-}
-
-const setLayout = (win: Win, type: string, value: unknown): void => {
-  if (win && win.webContents) {
-    win.webContents.send('mt::set-view-layout', { [type]: value })
   }
 }
 
@@ -59,10 +54,6 @@ export const toggleTabBar = (win: Win): void => {
   toggleLayout(win, 'showTabBar')
 }
 
-export const showTabBar = (win: Win): void => {
-  setLayout(win, 'showTabBar', true)
-}
-
 export const showTableOfContents = (win: Win): void => {
   toggleLayout(win, 'showToc')
 }
@@ -89,6 +80,9 @@ export const loadViewCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.VIEW_TOGGLE_SIDEBAR, toggleSidebar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TABBAR, toggleTabBar)
   commandManager.add(COMMANDS.VIEW_TOGGLE_TOC, showTableOfContents)
+  for (const id of [COMMANDS.VIEW_OUTLINE_COLLAPSE_ALL, COMMANDS.VIEW_OUTLINE_EXPAND_ALL]) {
+    commandManager.add(id, (win: Win) => win?.webContents.send('mt::execute-command-by-id', id))
+  }
   commandManager.add(COMMANDS.VIEW_TYPEWRITER_MODE, toggleTypewriterMode)
 
   commandManager.add(COMMANDS.VIEW_DEV_RELOAD, debugReloadWindow)
@@ -104,11 +98,11 @@ export const viewLayoutChanged = (
   changes: Record<string, unknown>
 ): void => {
   const disableMenuByName = (id: string, value: boolean): void => {
-    const menuItem: MenuItem = applicationMenu.getMenuItemById(id)!
+    const menuItem = requireMenuItem(applicationMenu, id)
     menuItem.enabled = value
   }
   const changeMenuByName = (id: string, value: unknown): void => {
-    const menuItem: MenuItem = applicationMenu.getMenuItemById(id)!
+    const menuItem = requireMenuItem(applicationMenu, id)
     menuItem.checked = !!value
   }
 

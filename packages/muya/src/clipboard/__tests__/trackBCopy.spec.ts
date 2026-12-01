@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { ImageToken } from '../../inlineRenderer/types';
+import type { ImageToken } from '../../inline/model/types';
 import type { Muya } from '../../muya';
 import { describe, expect, it, vi } from 'vitest';
 import { CopyType } from '../types';
@@ -151,14 +151,20 @@ describe('track B — copyAsHtml is sanitized and text-guarded', () => {
 
 describe('track B — selected inline image copies its raw markdown', () => {
     function imageToken(raw: string): ImageToken {
-        return { type: 'image', raw } as unknown as ImageToken;
+        return { type: 'image', raw, attrs: { src: 'https://e.com/x.png', alt: 'alt', title: '' } } as unknown as ImageToken;
     }
 
-    it('writes `![alt](src)` to both slots and short-circuits', () => {
+    it('writes image HTML and raw Markdown without collecting text selection data', () => {
         const raw = '![alt](https://e.com/x.png)';
         const muya = fakeMuya({
             editor: {
-                selection: { image: { token: imageToken(raw) } },
+                selection: {
+                    image: {
+                        imageInfo: {
+                            token: imageToken(raw),
+                        },
+                    },
+                },
             },
         } as unknown as Partial<Muya>);
         const clipboard = new Clipboard(muya);
@@ -168,7 +174,9 @@ describe('track B — selected inline image copies its raw markdown', () => {
 
         clipboard.copyHandler(event);
 
-        expect(dataFor(setData, 'text/html')).toBe(raw);
+        const html = new DOMParser().parseFromString(dataFor(setData, 'text/html'), 'text/html');
+        expect(html.querySelector('img')?.getAttribute('src')).toBe('https://e.com/x.png');
+        expect(html.querySelector('img')?.hasAttribute('data-marktext-image')).toBe(true);
         expect(dataFor(setData, 'text/plain')).toBe(raw);
         expect(getData).not.toHaveBeenCalled();
     });
@@ -176,7 +184,13 @@ describe('track B — selected inline image copies its raw markdown', () => {
     it('does nothing for an image with empty raw', () => {
         const muya = fakeMuya({
             editor: {
-                selection: { image: { token: imageToken('') } },
+                selection: {
+                    image: {
+                        imageInfo: {
+                            token: imageToken(''),
+                        },
+                    },
+                },
             },
         } as unknown as Partial<Muya>);
         const clipboard = new Clipboard(muya);

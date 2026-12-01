@@ -1,4 +1,5 @@
 import type { GithubAlertType } from '../utils/githubAlerts';
+import type { ListDelimiter, ListStyle } from '../utils/listMarker';
 
 export interface IParagraphState {
     name: 'paragraph';
@@ -10,6 +11,7 @@ export interface IAtxHeadingState {
     meta: {
         level: number;
     };
+    // The complete editable line, including opening/closing markers and whitespace.
     text: string;
 }
 
@@ -17,8 +19,8 @@ export interface ISetextHeadingState {
     name: 'setext-heading';
     meta: {
         level: number;
-        underline: string; // "===" | "---";
     };
+    syntax: { underline: string }; // The complete underline line, excluding its EOL.
     text: string;
 }
 
@@ -48,7 +50,7 @@ export interface IHtmlBlockState {
 /**
  * @deprecated Reference definitions are stored as paragraph state nodes whose
  * `text` is the raw `[label]: url "title"` line (matches marktext's
- * "definition is paragraph text" model). `InlineRenderer.collectReferenceDefinitions`
+ * "definition is paragraph text" model). `InlineEngine.collectReferenceDefinitions`
  * regex-scans paragraphs to build the labels Map. This interface is unused
  * across the codebase and exists only for legacy type compatibility; remove
  * in v0.3.
@@ -90,7 +92,8 @@ export interface IOrderListState {
     meta: {
         start: number;
         loose: boolean;
-        delimiter: string; // "." | ")";
+        delimiter: ListDelimiter;
+        style?: ListStyle; // Absent means decimal.
         sourceMarkers?: string[]; // Original item markers for no-edit source round-trips.
     };
     children: IListItemState[];
@@ -148,7 +151,8 @@ export interface ITaskListMetaUnordered {
 export interface ITaskListMetaOrdered {
     ordered: true;
     start: number;
-    delimiter: string; // "." | ")";
+    delimiter: ListDelimiter;
+    style?: ListStyle; // Absent means decimal.
     loose: boolean;
     sourceMarkers?: string[]; // Original item markers for no-edit source round-trips.
 }
@@ -262,6 +266,12 @@ export const isFootnoteBlockState = (s: TState): s is IFootnoteBlockState => s.n
 
 export function isAnyListState(s: TState): s is IOrderListState | IBulletListState | ITaskListState {
     return s.name === 'order-list' || s.name === 'bullet-list' || s.name === 'task-list';
+}
+
+export function markdownListMarker(list: Pick<IOrderListState | IBulletListState | ITaskListState, 'meta'>): string {
+    return 'delimiter' in list.meta
+        ? `ordered:${list.meta.style ?? 'decimal'}${list.meta.delimiter}`
+        : `bullet:${list.meta.marker}`;
 }
 
 export interface ITurnoverOptions {

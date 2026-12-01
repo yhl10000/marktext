@@ -1,48 +1,51 @@
 import type Content from './block/base/content';
 import type Parent from './block/base/parent';
-import type { TBlockPath } from './block/types';
-import type { Listener } from './event/types';
+import type { IHeadingFoldState } from './block/folding';
+import type { Listener, TEventListener } from './event/types';
 import type { ILocale } from './i18n/types';
 import type { IReplaceOption, ISearchOption } from './search/types';
 import type { IIndexCursor } from './selection/offsetCursor';
-import type { IHistorySelection, IPublicCursorInput } from './selection/types';
+import type { TSelectionState } from './selection/types';
 import type { ITocItem } from './state/getTOC';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
 import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, replaceBlockByLabel } from './block/blockTransforms';
-import { revealBlock } from './block/folding';
+import { getHeadingFoldState, revealBlock, setHeadingFoldState } from './block/folding';
 import { canConvertGithubAlert, convertGithubAlert } from './block/githubAlerts';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
 import {
     CLASS_NAMES,
-    DATA_URL_REG,
     MUYA_DEFAULT_OPTIONS,
     URL_REG,
 } from './config/index';
 import { Editor } from './editor/index';
 import { attachReadingEvents, prepareReadingLinks } from './editor/readOnly';
 import EventCenter from './event/index';
-
 import I18n from './i18n/index';
+
 import {
     injectSentinels,
     injectStateSentinels,
     locateSentinelOffsets,
     resolveSentinelCursor,
 } from './selection/offsetCursor';
-import { isAnyListState, isAtxHeadingState, isCodeBlockState, isSetextHeadingState } from './state/types';
+import { createTextSelectionState } from './selection/state';
+import { atxHeadingBody, atxHeadingBodyRange } from './state/headings';
+import { isAnyListState, isAtxHeadingState, isCodeBlockState, isSetextHeadingState, markdownListMarker } from './state/types';
 import { ChangeSource } from './types';
 import { Ui } from './ui/ui';
 import { deepClone } from './utils';
 import { getBlock } from './utils/dom';
 import { GITHUB_ALERT_TYPES, githubAlertBlockType, githubAlertMarker } from './utils/githubAlerts';
-import { encodeImageSrc } from './utils/image';
+import { imageToMarkdown } from './utils/image';
+import { toListDelimiter } from './utils/listMarker';
 import './assets/styles/blockSyntax.css';
 import './assets/styles/index.css';
 import './assets/styles/inlineSyntax.css';
 import './assets/styles/githubAlerts.css';
+import './assets/styles/dragDropText.css';
 import './assets/styles/prismjs/light.theme.css';
 
 export interface IMuyaPluginConstructor {
@@ -53,14 +56,6 @@ export interface IMuyaPluginConstructor {
 interface IPlugin {
     plugin: IMuyaPluginConstructor;
     options: Record<string, unknown>;
-}
-
-// Paths survive block-tree rebuilds; block references do not.
-interface ISelectionSnapshot {
-    anchor: number;
-    focus: number;
-    anchorPath: (string | number)[];
-    focusPath: (string | number)[];
 }
 
 // Maps the paragraph-menu labels the desktop sends through `updateParagraph`
@@ -132,6 +127,7 @@ const PARSE_AFFECTING_OPTIONS = new Set<keyof IMuyaOptions>([
     'trimUnnecessaryCodeBlockEmptyLines',
     'multilineBlockquote',
     'githubAlerts',
+    'fancyLists',
 ]);
 
 function endpointPair(
@@ -145,10 +141,15 @@ export class Muya {
     static plugins: IPlugin[] = [];
 
     static use(plugin: IMuyaPluginConstructor, options: Record<string, unknown> = {}) {
-        this.plugins.push({
+        // Plugins are owned by name; repeated host mounts must not create duplicate tools.
+        const index = this.plugins.findIndex(item => item.plugin.pluginName === plugin.pluginName);
+        const registration = {
             plugin,
             options,
-        });
+        };
+        if (index === -1)
+            this.plugins.push(registration);
+        else this.plugins[index] = registration;
     }
 
     public readonly version = typeof window.MUYA_VERSION === 'undefined' ? 'dev' : window.MUYA_VERSION;
@@ -212,7 +213,10 @@ export class Muya {
 
     private _refreshReadingPresentation(): void {
         const { domNode, isReadOnly } = this;
-        domNode.contentEditable = String(!isReadOnly);
+        const contentEditable = String(!isReadOnly);
+        // Reassigning editability on a connected tree makes Chromium revisit every descendant (#5860).
+        if (domNode.contentEditable !== contentEditable)
+            domNode.contentEditable = contentEditable;
         domNode.classList.toggle('mu-read-only', isReadOnly);
         domNode.setAttribute('tabindex', '0');
         domNode.setAttribute('role', isReadOnly ? 'document' : 'textbox');
@@ -221,7 +225,8 @@ export class Muya {
             if (node.isParent() && isReadOnly)
                 node.active = false;
             if (node.isContent()) {
-                node.domNode?.setAttribute('contenteditable', String(!isReadOnly));
+                if (node.domNode?.getAttribute('contenteditable') !== contentEditable)
+                    node.domNode?.setAttribute('contenteditable', contentEditable);
                 if (isReadOnly)
                     node.update({});
             }
@@ -248,13 +253,20 @@ export class Muya {
         }
     }
 
+    /** Repaint host-owned shortcut hints without changing document or selection state. */
+    refreshShortcutHints() {
+        this.eventCenter.emit('shortcut-hints-change');
+    }
+
     locale(object: ILocale) {
+        if (this.editor.scrollPage)
+            this._prepareDocumentRebuild();
         this.i18n.locale(object);
         if (this.editor.scrollPage)
             this._forceRender();
     }
 
-    on(event: string, listener: Listener) {
+    on<K extends string>(event: K, listener: TEventListener<K>) {
         this.eventCenter.on(event, listener);
     }
 
@@ -262,7 +274,7 @@ export class Muya {
         this.eventCenter.off(event, listener);
     }
 
-    once(event: string, listener: Listener) {
+    once<K extends string>(event: K, listener: TEventListener<K>) {
         this.eventCenter.once(event, listener);
     }
 
@@ -277,11 +289,32 @@ export class Muya {
     // Flush queued edits synchronously; call before swapping the document out
     // (e.g. a tab switch) so a same-frame keystroke isn't lost (#2938).
     flush() {
-        this.editor.jsonState.flush();
+        this.editor.transactions.flush();
+    }
+
+    /** Group synchronous Block commands into one completed edit transaction. */
+    transact<T>(command: () => T): T {
+        return this.editor.transact(command, true);
+    }
+
+    /** The conversion must activate its result so selection endpoints can be mapped in the same transaction. */
+    withPreservedSelection(command: () => void): void {
+        this.transact(() => this._withPreservedOffset(command));
     }
 
     getTOC(): ITocItem[] {
         return this.editor.jsonState.getTOC();
+    }
+
+    /** Capture transient section folds before switching documents. */
+    getHeadingFoldState(): IHeadingFoldState[] {
+        return this.editor.scrollPage ? getHeadingFoldState(this.editor.scrollPage) : [];
+    }
+
+    /** Restore a snapshot only after loading the same document structure. */
+    setHeadingFoldState(state: IHeadingFoldState[]): void {
+        if (this.editor.scrollPage)
+            setHeadingFoldState(this.editor.scrollPage, state);
     }
 
     undo() {
@@ -331,6 +364,10 @@ export class Muya {
         return this.editor.searchModule.find(action);
     }
 
+    setSearchVisible(visible: boolean) {
+        return this.editor.searchModule.setVisible(visible);
+    }
+
     replace(replaceValue: string, opt: IReplaceOption = { isSingle: true, isRegexp: false }) {
         if (!this.canMutate)
             return;
@@ -352,29 +389,32 @@ export class Muya {
      *
      * @returns Whether an undo boundary was recorded.
      */
-    replaceContent(content: TState[] | string, recordSelection?: Nullable<IHistorySelection>): boolean {
-        const { jsonState, history } = this.editor;
-        const { op, prevState } = jsonState.buildReplaceOp(content);
+    replaceContent(content: TState[] | string, recordSelection?: Nullable<TSelectionState>): boolean {
+        this.editor.transactions.assertStandalone();
+        this.flush();
+        const { jsonState } = this.editor;
+        const op = jsonState.buildReplaceOp(content);
 
-        if (op.length === 0)
+        if (op === null)
             return false;
 
-        const selection = this.editor.selection.getSelection();
+        const selection = this.editor.selection.getSelectionState();
         const boundarySelection = recordSelection !== undefined ? recordSelection : selection;
-        // Record the lossless inverse as a standalone rebuild boundary BEFORE
-        // applying the forward op, so the recorded `prevState` matches the doc
-        // the inverse must restore. The forward apply dispatches a json-change,
-        // so suppress History's own recording of it to avoid a duplicate entry.
-        history.recordRebuild(op, prevState, boundarySelection);
-        this.runDocumentUpdate(() => history.suppressRecording(() => {
-            this.editor.rebuildContents(op, this.isReadOnly ? null : selection, ChangeSource.Api);
-        }));
+        this.runDocumentUpdate(() => {
+            this.editor.rebuildContents(op, this.isReadOnly ? null : selection, ChangeSource.Api, {
+                history: 'separate',
+                recordSelection: boundarySelection,
+            });
+        });
         this._refreshReadingPresentation();
 
         return true;
     }
 
     setOptions(options: Partial<IMuyaOptions>, forceRender = false) {
+        const reparse = forceRender && Object.keys(options).some(key => PARSE_AFFECTING_OPTIONS.has(key as keyof IMuyaOptions));
+        if (forceRender)
+            this._prepareDocumentRebuild();
         if (typeof options.readOnly === 'boolean')
             this.setReadOnly(options.readOnly);
         Object.assign(this.options, options);
@@ -400,7 +440,7 @@ export class Muya {
         if (!forceRender)
             return;
 
-        if (Object.keys(options).some(key => PARSE_AFFECTING_OPTIONS.has(key as keyof IMuyaOptions))) {
+        if (reparse) {
             const { jsonState } = this.editor;
             jsonState.setContent(jsonState.markdownToState(this.getMarkdown()));
         }
@@ -408,24 +448,23 @@ export class Muya {
         this._forceRender();
     }
 
+    private _prepareDocumentRebuild() {
+        this.editor.transactions.assertStandalone();
+        this.flush();
+    }
+
     private _forceRender() {
+        this._prepareDocumentRebuild();
         this.runDocumentUpdate(() => this._renderDocument());
         this._refreshReadingPresentation();
     }
 
     private _renderDocument() {
-        const selection = this.editor.selection.getSelection();
+        const selection = this.getSelectionState();
         this.editor.scrollPage?.updateState(this.getState());
-
+        if (!this.setSelection(selection))
+            this.setSelection(null);
         this.editor.searchModule.refresh();
-
-        if (!this.isReadOnly && selection && selection.isSelectionInSameBlock) {
-            const begin = Math.min(selection.anchor.offset, selection.focus.offset);
-            const end = Math.max(selection.anchor.offset, selection.focus.offset);
-            const cursorBlock = this.editor.scrollPage?.queryBlock(selection.anchor.path);
-            if (cursorBlock && cursorBlock.isContent())
-                cursorBlock.setCursor(begin, end, true);
-        }
     }
 
     setListIndentation(listIndentation: IMuyaOptions['listIndentation']) {
@@ -465,7 +504,7 @@ export class Muya {
             return;
         }
 
-        const sel = selection.getSelection();
+        const sel = selection.getTextSelection();
         if (!sel)
             return;
 
@@ -475,25 +514,13 @@ export class Muya {
         if (!isSelectionInSameBlock || !(anchorBlock instanceof Format))
             return;
 
-        // A heading's text includes its leading `# ` marker; never format the
-        // marker itself, only the heading content. Clamp the start past it.
-        const markerLen = this._headingMarkerLen(anchorBlock);
-        let lo = Math.min(anchor.offset, focus.offset);
-        const hi = Math.max(anchor.offset, focus.offset);
-        if (markerLen > 0) {
-            lo = Math.max(lo, markerLen);
-            if (hi <= markerLen)
-                return; // the selection lies entirely within the marker
-        }
-
-        // Restore the selection before applying the format — the menu/IPC
-        // round-trip can drop the live DOM selection.
-        selection.setSelection(
-            { offset: lo, block: anchorBlock, path: anchor.path },
-            { offset: hi, block: anchorBlock, path: focus.path },
+        this._formatLeafInRange(
+            type,
+            anchorBlock,
+            Math.min(anchor.offset, focus.offset),
+            Math.max(anchor.offset, focus.offset),
+            true,
         );
-
-        anchorBlock.format(type);
     }
 
     private _formatAcrossBlocks(type: string) {
@@ -532,8 +559,18 @@ export class Muya {
 
         if (anchorLeaf && focusLeaf) {
             this.editor.selection.setSelection(
-                { offset: anchorOffset, block: anchorLeaf, path: anchorLeaf.path },
-                { offset: focusOffset, block: focusLeaf, path: focusLeaf.path },
+                createTextSelectionState(
+                    {
+                        offset: anchorOffset,
+                        block: anchorLeaf,
+                        path: anchorLeaf.path,
+                    },
+                    {
+                        offset: focusOffset,
+                        block: focusLeaf,
+                        path: focusLeaf.path,
+                    },
+                ),
             );
         }
     }
@@ -559,23 +596,37 @@ export class Muya {
     }
 
     /**
-     * Apply `type` to one leaf over [start, end], skipping non-formattable
-     * leaves and a heading's leading `# ` marker. Returns the leaf's selection
+     * Apply `type` to one leaf over [start, end), skipping non-formattable
+     * leaves and heading delimiters. Returns the leaf's selection
      * range AFTER formatting (offsets shift past inserted markers), or null when
      * the leaf was skipped.
      */
-    private _formatLeafInRange(type: string, leaf: Content, start: number, end: number): { start: number; end: number } | null {
+    private _formatLeafInRange(type: string, leaf: Content, start: number, end: number, allowCollapsed = false): { start: number; end: number } | null {
         if (!(leaf instanceof Format))
             return null;
 
-        const from = Math.max(start, this._headingMarkerLen(leaf));
-        if (end <= from)
+        const body = this._headingBodyRange(leaf);
+        if (body && body.start === body.end)
+            return null;
+        const from = Math.max(start, body?.start ?? 0);
+        const to = Math.min(end, body?.end ?? leaf.text.length);
+        if (to < from || (to === from && (!allowCollapsed || start !== end)))
             return null;
 
         const { selection } = this.editor;
         selection.setSelection(
-            { offset: from, block: leaf, path: leaf.path },
-            { offset: end, block: leaf, path: leaf.path },
+            createTextSelectionState(
+                {
+                    offset: from,
+                    block: leaf,
+                    path: leaf.path,
+                },
+                {
+                    offset: to,
+                    block: leaf,
+                    path: leaf.path,
+                },
+            ),
         );
         leaf.format(type);
 
@@ -583,15 +634,12 @@ export class Muya {
         // updates the cached selection — read the adjusted range back from it.
         return {
             start: selection.anchor?.offset ?? from,
-            end: selection.focus?.offset ?? end,
+            end: selection.focus?.offset ?? to,
         };
     }
 
-    private _headingMarkerLen(leaf: Content): number {
-        if (leaf.parent?.blockName !== 'atx-heading')
-            return 0;
-
-        return /^ {0,3}#{1,6}(?:\s+|$)/.exec(leaf.text)?.[0].length ?? 0;
+    private _headingBodyRange(leaf: Nullable<Content>) {
+        return leaf?.parent?.blockName === 'atx-heading' ? atxHeadingBodyRange(leaf.text) : null;
     }
 
     /**
@@ -612,9 +660,17 @@ export class Muya {
         return this.editor.selection.getSelection();
     }
 
+    getSelectionState() {
+        return this.editor.selection.getSelectionState();
+    }
+
+    setSelection(state: TSelectionState | null): boolean {
+        return this.editor.selection.setSelection(state);
+    }
+
     /**
-     * The source text of the current text selection: blank lines between
-     * paragraphs, single newlines inside code, tables and tight lists.
+     * Selected source text; table rectangles use tabs between cells and newlines
+     * between rows. Object-selected images and null selections return an empty string.
      */
     getSelectedText(): string {
         return this.editor.selection.getSelectedText();
@@ -651,7 +707,7 @@ export class Muya {
 
     /** Reload images whose files changed on disk despite cached bitmaps. */
     invalidateImageCache() {
-        this.editor.inlineRenderer.invalidateImageCache();
+        this.editor.inlineEngine.invalidateImageCache();
     }
 
     copyAsMarkdown() {
@@ -726,7 +782,7 @@ export class Muya {
 
     /** Prefer cross-block endpoints when the live range collapses during a menu/IPC round-trip. */
     private _selectionEndpoints(): { anchor: Parent; focus: Parent } | null {
-        const sel = this.editor.selection.getSelection();
+        const sel = this.editor.selection.getTextSelection();
         const live = endpointPair(sel?.anchor.block?.outMostBlock, sel?.focus.block?.outMostBlock);
         const cached = endpointPair(
             this.editor.selection.anchorBlock?.outMostBlock,
@@ -752,7 +808,7 @@ export class Muya {
     /** Nested paragraphs share an outmost block but need separate inline formatting (#3462). */
     private _selectionInSameLeaf(): boolean {
         const sel = this.editor.selection;
-        const liveSel = sel.getSelection();
+        const liveSel = sel.getTextSelection();
         const liveAnchor = liveSel?.anchor.block;
         const liveFocus = liveSel?.focus.block;
         if (liveAnchor && liveFocus && liveAnchor !== liveFocus)
@@ -804,8 +860,18 @@ export class Muya {
 
         this.editor.activeContentBlock = tail;
         this.editor.selection.setSelection(
-            { offset: 0, block: head, path: head.path },
-            { offset: tail.text.length, block: tail, path: tail.path },
+            createTextSelectionState(
+                {
+                    offset: 0,
+                    block: head,
+                    path: head.path,
+                },
+                {
+                    offset: tail.text.length,
+                    block: tail,
+                    path: tail.path,
+                },
+            ),
         );
     }
 
@@ -908,6 +974,10 @@ export class Muya {
      *   context-menu "Insert Paragraph Before/After" behaviour.
      */
     insertParagraph(location: 'before' | 'after' = 'after', text = '', outMost = false) {
+        return this.transact(() => this._insertParagraph(location, text, outMost));
+    }
+
+    private _insertParagraph(location: 'before' | 'after' = 'after', text = '', outMost = false) {
         if (!this.canMutate)
             return;
         const block = outMost
@@ -932,6 +1002,10 @@ export class Muya {
      * block, or to a fresh empty paragraph when it was the only block.
      */
     deleteParagraph() {
+        return this.transact(() => this._deleteParagraph());
+    }
+
+    private _deleteParagraph() {
         if (!this.canMutate)
             return;
         const block = this._outmostBlockAtCursor();
@@ -1022,90 +1096,14 @@ export class Muya {
             alt = match?.[1] ?? '';
         }
 
-        // Keep valid data URLs intact; incomplete data prefixes must be encoded as paths.
-        let imgUrl: string;
-        if (URL_REG.test(src))
-            imgUrl = encodeURI(src);
-        else if (DATA_URL_REG.test(src))
-            imgUrl = src;
-        else
-            imgUrl = encodeImageSrc(src);
-
         const { start, end } = cursor;
         const { text } = block;
         const imageAlt = start.offset !== end.offset ? text.substring(start.offset, end.offset) : alt;
-        const imageText = `![${imageAlt}](${imgUrl})`;
+        const destination = URL_REG.test(src) ? encodeURI(src) : src;
+        const imageText = imageToMarkdown({ alt: imageAlt, src: destination });
 
         block.text = text.substring(0, start.offset) + imageText + text.substring(end.offset);
         block.setCursor(start.offset + 2, start.offset + 2 + imageAlt.length, true);
-    }
-
-    /** Restore a cursor against the live block tree; no-op when its target cannot be resolved. */
-    setCursor(cursor: IPublicCursorInput) {
-        const { scrollPage } = this.editor;
-        if (!scrollPage)
-            return;
-
-        const { anchor, focus, anchorPath, focusPath }
-            = this._normalizeCursorEndpoints(cursor);
-
-        if (!anchor || !focus)
-            return;
-
-        const { anchorBlock, focusBlock } = this._resolveCursorBlocks(
-            cursor,
-            scrollPage,
-            anchorPath,
-            focusPath,
-        );
-
-        if (anchorBlock == null || !anchorBlock.isContent())
-            return;
-
-        if (anchorBlock === focusBlock || focusBlock == null) {
-            const begin = Math.min(anchor.offset, focus.offset);
-            const last = Math.max(anchor.offset, focus.offset);
-            anchorBlock.setCursor(begin, last, true);
-            return;
-        }
-
-        if (!focusBlock.isContent())
-            return;
-
-        this.editor.selection.setSelection(
-            { offset: anchor.offset, block: anchorBlock, path: anchorBlock.path },
-            { offset: focus.offset, block: focusBlock, path: focusBlock.path },
-        );
-    }
-
-    // Accept both the `{ anchor, focus, anchorPath, focusPath }` and the
-    // `{ start, end, path }`/`block` shapes of IPublicCursorInput.
-    private _normalizeCursorEndpoints(cursor: IPublicCursorInput) {
-        const anchor = cursor.anchor ?? cursor.start ?? null;
-        const focus = cursor.focus ?? cursor.end ?? anchor;
-        const anchorPath = cursor.anchorPath ?? cursor.path;
-        const focusPath = cursor.focusPath ?? cursor.path ?? anchorPath;
-
-        return { anchor, focus, anchorPath, focusPath };
-    }
-
-    private _resolveCursorBlocks(
-        cursor: IPublicCursorInput,
-        scrollPage: ScrollPage,
-        anchorPath: TBlockPath | undefined,
-        focusPath: TBlockPath | undefined,
-    ) {
-        // queryBlock mutates its path argument (path.shift()) — pass copies.
-        const anchorBlock
-            = cursor.anchorBlock
-                ?? cursor.block
-                ?? (anchorPath ? scrollPage.queryBlock([...anchorPath]) : null);
-        const focusBlock
-            = cursor.focusBlock
-                ?? cursor.block
-                ?? (focusPath ? scrollPage.queryBlock([...focusPath]) : null);
-
-        return { anchorBlock, focusBlock };
     }
 
     /**
@@ -1134,9 +1132,7 @@ export class Muya {
         if (!cursor)
             return false;
 
-        this.setCursor(cursor);
-
-        return true;
+        return this.setSelection(cursor);
     }
 
     /**
@@ -1144,14 +1140,14 @@ export class Muya {
      * document or undo history. Returns null when it cannot be located.
      */
     getCursorOffset(): IIndexCursor | null {
-        const selection = this.editor.selection.getSelection();
+        const selection = this.editor.selection.getTextSelection();
         if (!selection)
             return null;
 
         // Serialize sentinels in a cloned state because the tree has no source-line map.
         const sentinelState = injectStateSentinels(
             this.editor.jsonState.getState(),
-            selection,
+            createTextSelectionState(selection.anchor, selection.focus),
         );
         if (!sentinelState)
             return null;
@@ -1172,7 +1168,7 @@ export class Muya {
         else if (!label.startsWith('github-alert ')) {
             return false;
         }
-        const selection = this.editor.selection.getSelection();
+        const selection = this.editor.selection.getTextSelection();
         const spansContainers = selection && selection.anchor.block.outMostBlock !== selection.focus.block.outMostBlock;
         if (spansContainers && label === 'block-quote' && !githubAlertBlockType(block))
             return false;
@@ -1190,6 +1186,10 @@ export class Muya {
      * `loose-list-item`, `reset-to-paragraph`, and the diagram types.
      */
     updateParagraph(type: string) {
+        return this.transact(() => this._updateParagraph(type));
+    }
+
+    private _updateParagraph(type: string) {
         if (!this.canMutate)
             return;
         const block = this._outmostBlockAtCursor();
@@ -1314,6 +1314,7 @@ export class Muya {
         const focusOffset = selection.focus?.offset ?? anchorOffset;
         const anchorText = anchorBlock?.text;
         const focusText = focusBlock?.text;
+        const sourceBody = this._headingBodyRange(anchorBlock);
         const multiBlock = !!anchorBlock && !!focusBlock && anchorBlock !== focusBlock;
 
         fn();
@@ -1327,19 +1328,39 @@ export class Muya {
             const f = this._findContentByText(focusText);
             if (a && f) {
                 this.editor.selection.setSelection(
-                    { offset: clampTo(anchorOffset, a.text.length), block: a, path: a.path },
-                    { offset: clampTo(focusOffset, f.text.length), block: f, path: f.path },
+                    createTextSelectionState(
+                        {
+                            offset: clampTo(anchorOffset, a.text.length),
+                            block: a,
+                            path: a.path,
+                        },
+                        {
+                            offset: clampTo(focusOffset, f.text.length),
+                            block: f,
+                            path: f.path,
+                        },
+                    ),
                 );
                 return;
             }
         }
 
-        // Single block: the caret's content is the active block (in-place result
-        // or unwrap-restored). The text can change in place (a heading's `# `
-        // marker), so shift offsets by that front delta to track the same char.
         const target = this.editor.activeContentBlock;
         if (!target)
             return;
+
+        // Removing closing syntax clamps a body endpoint; it cannot shift it left.
+        const targetBody = this._headingBodyRange(target);
+        if (sourceBody) {
+            const mapOffset = (offset: number) => {
+                if (anchorText === target.text)
+                    return clampTo(offset, target.text.length);
+                const bodyOffset = clampTo(offset - sourceBody.start, sourceBody.end - sourceBody.start);
+                return clampTo(bodyOffset + (targetBody?.start ?? 0), targetBody?.end ?? target.text.length);
+            };
+            target.setCursor(mapOffset(anchorOffset), mapOffset(focusOffset), true);
+            return;
+        }
 
         const delta = anchorText != null && target.text !== anchorText
             ? target.text.length - anchorText.length
@@ -1464,7 +1485,7 @@ export class Muya {
         const text = block.firstContentInDescendant()?.text ?? '';
 
         return block.blockName === 'atx-heading'
-            ? text.replace(/^ {0,3}#{1,6}(?:\s+|$)/, '')
+            ? atxHeadingBody(text)
             : text;
     }
 
@@ -1495,62 +1516,33 @@ export class Muya {
             return;
 
         // A loose/tight toggle rebuilds blocks without changing their paths.
-        const snapshot = this._snapshotSelection();
+        const snapshot = this.getSelectionState();
 
-        const newState = deepClone(state);
-        newState.meta.loose = !newState.meta.loose;
-        const newBlock = ScrollPage.loadBlock(newState.name).create(this, newState);
-        block.replaceWith(newBlock);
+        const marker = markdownListMarker(state);
+        const lists = [block];
+        for (const direction of ['prev', 'next'] as const) {
+            let adjacent = block[direction];
+            while (adjacent) {
+                const adjacentState = adjacent.getState();
+                if (!isAnyListState(adjacentState) || markdownListMarker(adjacentState) !== marker)
+                    break;
+                lists.push(adjacent);
+                adjacent = adjacent[direction];
+            }
+        }
+        let first: Parent | undefined;
+        for (const list of lists) {
+            const newState = list.getState();
+            if (!isAnyListState(newState))
+                continue;
+            newState.meta.loose = !state.meta.loose;
+            const newBlock = ScrollPage.loadBlock(newState.name).create(this, newState);
+            list.replaceWith(newBlock);
+            first ??= newBlock;
+        }
 
-        if (!this._restoreSelection(snapshot))
-            newBlock.firstContentInDescendant()?.setCursor(0, 0, true);
-    }
-
-    /** Capture paths and offsets so the selection survives a block-tree rebuild. */
-    private _snapshotSelection(): ISelectionSnapshot | null {
-        const sel = this.editor.selection;
-        const live = sel.getSelection();
-
-        // A menu/IPC round-trip can collapse the live range; retain cached cross-block endpoints.
-        const cachedCrossBlock = !!sel.anchorBlock && !!sel.focusBlock && sel.anchorBlock !== sel.focusBlock;
-        const useLive = !!live && !(cachedCrossBlock && live.isSelectionInSameBlock);
-
-        const anchor = useLive ? live!.anchor : sel.anchor;
-        const focus = useLive ? live!.focus : sel.focus;
-        const anchorPath = useLive ? live!.anchor.path : sel.anchorPath;
-        const focusPath = useLive ? live!.focus.path : sel.focusPath;
-        if (!anchor || !focus || !anchorPath?.length || !focusPath?.length)
-            return null;
-
-        return {
-            anchor: anchor.offset,
-            focus: focus.offset,
-            anchorPath: [...anchorPath],
-            focusPath: [...focusPath],
-        };
-    }
-
-    /** Return false if snapshot paths no longer resolve to content blocks. */
-    private _restoreSelection(snapshot: ISelectionSnapshot | null): boolean {
-        if (!snapshot)
-            return false;
-
-        const { scrollPage } = this.editor;
-        // `queryBlock` consumes its path array in place, so resolve against copies.
-        const anchorBlock = scrollPage?.queryBlock([...snapshot.anchorPath]);
-        const focusBlock = scrollPage?.queryBlock([...snapshot.focusPath]);
-        if (!anchorBlock || !focusBlock)
-            return false;
-        if (!anchorBlock.isContent() || !focusBlock.isContent())
-            return false;
-
-        this.editor.activeContentBlock = focusBlock;
-        this.editor.selection.setSelection(
-            { offset: snapshot.anchor, block: anchorBlock, path: [...snapshot.anchorPath] },
-            { offset: snapshot.focus, block: focusBlock, path: [...snapshot.focusPath] },
-        );
-
-        return true;
+        if (!snapshot || !this.setSelection(snapshot))
+            first?.firstContentInDescendant()?.setCursor(0, 0, true);
     }
 
     private _convertListType(block: Parent, label: string) {
@@ -1577,7 +1569,7 @@ export class Muya {
         else if (label === 'order-list') {
             newState = {
                 name: 'order-list',
-                meta: { delimiter: orderListDelimiter, loose, start: 1 },
+                meta: { delimiter: toListDelimiter(orderListDelimiter), loose, start: 1 },
                 children: childContents.map(children => ({ name: 'list-item', children })),
             };
         }
@@ -1595,6 +1587,10 @@ export class Muya {
     }
 
     destroy() {
+        this.editor.inlineEngine.dispose();
+        this.editor.textDrag?.destroy();
+        this.editor.selection.cancel();
+        this.editor.transactions.cancel();
         this._cancelReadingLink();
         this.eventCenter.detachAllDomEvents();
         this.eventCenter.unsubscribeAll();

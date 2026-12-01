@@ -1,12 +1,10 @@
 <template>
   <div>
     <div
-      v-if="showTitleBar"
       class="title-bar-editor-bg"
       :class="{ 'tabs-visible': showTabBar }"
     />
     <div
-      v-if="showTitleBar"
       class="title-bar"
       :class="[
         { active: active },
@@ -16,6 +14,7 @@
       ]"
     >
       <div
+        v-if="titleBarStyle !== 'native' || isOsx"
         class="title"
         @dblclick.stop="toggleMaxmizeOnMacOS"
       >
@@ -151,7 +150,6 @@ import { storeToRefs } from 'pinia'
 import { minimizePath, restorePath, maximizePath, closePath } from '../../assets/window-controls.js'
 import { PATH_SEPARATOR } from '../../config'
 import { isMac as isOsxPlatform } from '@/util'
-import { shouldShowInAppTitleBar } from './visibility'
 import { pathBreadcrumb } from './pathBreadcrumb'
 import { buildWindowTitle } from './windowTitle'
 import { useEditorStore } from '@/store/editor'
@@ -163,7 +161,6 @@ import type { FileWordCount } from '@shared/types/files'
 
 interface ProjectInfo {
   name?: string
-  [key: string]: unknown
 }
 
 const props = defineProps<{
@@ -217,19 +214,16 @@ const showCustomTitleBar = computed(() => {
   return titleBarStyle.value === 'custom' && !isOsx
 })
 
-const showTitleBar = computed(() => {
-  return shouldShowInAppTitleBar(titleBarStyle.value, isOsx)
-})
-
 const maximizeLabel = computed(() =>
   isMaximized.value ? t('titleBar.restore') : t('titleBar.maximize')
 )
 
 watch(
-  () => props.filename,
-  (value) => {
-    document.title = buildWindowTitle(value, props.project?.name ?? '', isOsx)
-  }
+  () => [props.filename, props.project?.name] as const,
+  ([filename, projectName]) => {
+    document.title = buildWindowTitle(filename, projectName ?? '', isOsx)
+  },
+  { immediate: true }
 )
 
 const handleCloseClick = () => {
@@ -404,6 +398,7 @@ div.title > span > .path > bdi > span {
   width: 190px;
   display: flex;
   flex-direction: row;
+  gap: 8px;
 }
 .right-toolbar {
   height: 100%;

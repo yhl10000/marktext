@@ -6,7 +6,7 @@ import { IMAGE_EXT_REG, URL_REG } from '../config';
 import { findContentDOM } from '../selection/dom';
 import { getUniqueId } from '../utils';
 import { getBlock, query } from '../utils/dom';
-import { checkImageContentType, encodeImageSrc, getImageInfo, getImageSrc } from '../utils/image';
+import { checkImageContentType, getImageInfo, getImageSrc, imageToMarkdown } from '../utils/image';
 import logger from '../utils/logger';
 
 const debug = logger('editor:dragDropImage:');
@@ -16,8 +16,7 @@ const debug = logger('editor:dragDropImage:');
 // paragraph block.
 //
 // Two drop paths:
-//   - web-link image (`text/uri-list`)  → verify it is an image, then insert
-//                                          `![](url)` verbatim.
+//   - web-link image (`text/uri-list`) → verify it is an image before insertion.
 //   - local image FILE (`dataTransfer.files`) → resolve the file to a path via
 //     the embedder `getPathForFile` hook, insert a `![loading-id](path)`
 //     placeholder, persist it through the `imageAction` option (copy-to-assets
@@ -184,7 +183,7 @@ function handleWebLinkImage(
         if (!isImage || muya.isReadOnly || !muya.isBlockInDocument(target.anchor))
             return;
 
-        insertImageParagraph(muya, target, `![](${url})`);
+        insertImageParagraph(muya, target, imageToMarkdown({ src: url }));
     })();
 
     return true;
@@ -209,7 +208,7 @@ async function persistDroppedImage(
             return;
         const { src } = getImageSrc(path);
         if (src)
-            muya.editor.inlineRenderer.renderer.urlMap.set(newSrc, src);
+            muya.editor.inlineEngine.setImagePreview(newSrc, src);
 
         const imageWrapper = query<HTMLElement>(
             `span[data-id=${loadingId}]`,
@@ -225,6 +224,27 @@ async function persistDroppedImage(
     }
     catch (error) {
         debug.warn(`Unexpected error on image action: ${String(error)}`);
+    }
+}
+
+async function insertPersistedImage(
+    muya: Muya,
+    ready: Promise<boolean>,
+    path: string,
+    name: string,
+    target: IDropTarget,
+): Promise<void> {
+    try {
+        if (!await ready || muya.isReadOnly || !muya.isBlockInDocument(target.anchor))
+            return;
+        const src = await muya.options.imageAction?.({ src: path, alt: name, title: '' }) ?? path;
+        if (!src || muya.isReadOnly || !muya.isBlockInDocument(target.anchor))
+            return;
+        insertImageParagraph(muya, target, imageToMarkdown({ alt: name, src }));
+    }
+    catch (error) {
+        debug.warn(`Unexpected error on image drop: ${String(error)}`);
+        muya.eventCenter.emit('image-drop-error', error);
     }
 }
 
@@ -258,15 +278,19 @@ function handleFileImage(
         return false;
 
     const { name } = image;
-    const encodedPath = encodeImageSrc(path);
+    const ready = muya.options.beforeImageDrop?.();
+    if (ready) {
+        void insertPersistedImage(muya, ready, path, name, target);
+        return true;
+    }
 
     if (!muya.options.imageAction) {
-        insertImageParagraph(muya, target, `![${name}](${encodedPath})`);
+        insertImageParagraph(muya, target, imageToMarkdown({ alt: name, src: path }));
         return true;
     }
 
     const loadingId = `loading-${getUniqueId()}`;
-    const targetBlock = insertImageParagraph(muya, target, `![${loadingId}](${encodedPath})`);
+    const targetBlock = insertImageParagraph(muya, target, imageToMarkdown({ alt: loadingId, src: path }));
 
     void persistDroppedImage(muya, path, name, loadingId, targetBlock);
 

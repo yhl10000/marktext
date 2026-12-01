@@ -71,6 +71,8 @@
 </template>
 
 <script setup lang="ts">
+import { registerRenderedViewState, documentViewChanged } from '@/services/documentViewState'
+
 import {
   computed,
   ref,
@@ -103,14 +105,19 @@ import {
   TableDragBar,
   TableRowColumMenu,
   wordCount as muyaWordCount,
-  type IHistorySelection,
+  type TSelectionState,
+  type ISelectionChangePayload,
+  SelectionType,
   type IPreviewDiagramPayload,
   type IMuyaOptions,
   type IReplaceOption,
   type ISearchOption,
-  type ISerializedHistory
+  type ISerializedHistory,
+  type IHeadingFoldState
 } from '@muyajs/core'
 import { getMuyaLocale } from '@/util/muyaLocale'
+import { createMuyaShortcutResolvers } from '@/util/muyaShortcuts'
+import { useCommandCenterStore } from '@/store/commandCenter'
 import { exportStyledHTML, type HeaderFooterPart } from '@/util/exportHtml'
 import { applyCursor, isIndexCursor } from '@/util/cursor'
 import EditorSearch from '../search/index.vue'
@@ -118,14 +125,15 @@ import MediaViewer from '../mediaViewer/index.vue'
 import bus from '@/bus'
 import { DEFAULT_EDITOR_FONT_FAMILY, DEFAULT_CODE_FONT_FAMILY } from '@/config'
 import notice from '@/services/notification'
+import { beforeImageDrop } from '@/services/imageDrop'
 import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isMac, animatedScrollTo } from '@/util'
 import { moveImageToFolder, uploadImage } from '@/util/fileSystem'
-import { guessClipboardFilePath } from '@/util/clipboard'
+import { guessClipboardFilePath, copyImageToClipboard, readImagePng, clipboardImagePath } from '@/util/clipboard'
 import { dataURLToFile } from '@/util/dataURLToFile'
-import { getCssForOptions, getHtmlToc, type PdfCssOptions, type HtmlTocOptions } from '@/util/pdf'
+import { getCssForOptions, type PdfCssOptions } from '@/util/pdf'
 import {
   getTocHeadingScrollTop,
   resolveTocHeadingElement,
@@ -133,6 +141,7 @@ import {
 } from '@/util/tocNavigation'
 import { findActiveHeadingSlug, type HeadingPosition } from '@/util/findActiveHeading'
 import { addCommonStyle, setEditorWidth } from '@/util/theme'
+import { isDarkThemeId, resolveMermaidTheme } from 'common/theme'
 import { usePreferencesStore } from '@/store/preferences'
 import {
   registerDocumentView,
@@ -153,30 +162,6 @@ import { type InputNumberInstance } from 'element-plus'
 const { t } = useI18n()
 const STANDAR_Y = 320
 
-// `Muya.use(...)` appends to the static `Muya.plugins` array, and every
-// `init()` instantiates the full list. Registration is process-global, so guard
-// it with a module-level flag — otherwise remounting this component in the same
-// renderer (window reuse / HMR) would register duplicate plugins and spawn
-// duplicate UI handlers. The per-plugin option closures (imageAction/jumpClick)
-// only read app-singleton Pinia stores, so capturing them once is correct.
-let muyaPluginsRegistered = false
-
-// Desktop fields consumed from engine change events; other engine fields remain opaque.
-interface MuyaChange {
-  anchorPath?: Array<string | number>
-  focusPath?: Array<string | number>
-  anchorBlock?: { text?: string } | null
-  focusBlock?: { text?: string } | null
-  anchorBlockInfo?: { type?: string; functionType?: string } | null
-  focusBlockInfo?: { type?: string; functionType?: string } | null
-  affiliation?: EngineAffiliationEntry[]
-  anchor?: { offset?: number } | null
-  focus?: { offset?: number } | null
-  cursorCoords?: { y?: number } | null
-  formats?: SelectionFormatLike[]
-  [key: string]: unknown
-}
-
 const props = defineProps<{
   markdown?: string
   cursor?: unknown
@@ -186,6 +171,7 @@ const props = defineProps<{
 
 const preferencesStore = usePreferencesStore()
 const editorStore = useEditorStore()
+const commandCenterStore = useCommandCenterStore()
 const projectStore = useProjectStore()
 
 const {
@@ -198,12 +184,14 @@ const {
   tabSize,
   listIndentation,
   frontmatterType,
+  cjkEmphasis,
   superSubScript,
   footnote,
   texMathDollars,
   texMathGfm,
   texMathSingleBackslash,
   texMathDoubleBackslash,
+  fancyLists,
   highlightSyntax,
   inlineDiff,
   multilineBlockquote,
@@ -228,6 +216,8 @@ const {
   imageRelativeDirectoryName,
   imageFolderPath,
   theme,
+  mermaidLightTheme,
+  mermaidDarkTheme,
   sequenceTheme,
   hideScrollbar,
   spellcheckerEnabled,
@@ -245,6 +235,9 @@ const sourceCode = computed(() => sourceCodePreference.value && !currentFile.val
 const typewriter = computed(() => typewriterPreference.value && !currentFile.value?.readOnly)
 const focus = computed(() => focusPreference.value && !currentFile.value?.readOnly)
 let loadingContent = false
+let releaseViewState: (() => void) | undefined
+let renderedDocumentId: string | null = null
+let renderedMarkdown = ''
 const readingSelectionChanged = () => {
   if (!currentFile.value?.readOnly || !editor.value) return
   const selection = document.getSelection()
@@ -253,7 +246,6 @@ const readingSelectionChanged = () => {
   }
 }
 
-const { projectTree } = storeToRefs(projectStore)
 
 // Preferences loaded from disk allow arbitrary strings; the engine accepts two themes.
 const toSequenceTheme = (value: string): IMuyaOptions['sequenceTheme'] =>
@@ -262,11 +254,15 @@ const toSequenceTheme = (value: string): IMuyaOptions['sequenceTheme'] =>
 const defaultFontFamily = DEFAULT_EDITOR_FONT_FAMILY
 const resolveEditorFont = (family: string): string =>
   family ? `${family}, ${defaultFontFamily}` : defaultFontFamily
-const resolveCodeFont = (family: string): string => `${family}, ${DEFAULT_CODE_FONT_FAMILY}`
-const selectionChange = ref<unknown>(null)
+const resolveCodeFont = (family: string): string =>
+  family ? `${family}, ${DEFAULT_CODE_FONT_FAMILY}` : DEFAULT_CODE_FONT_FAMILY
+const selectionChange = ref<ISelectionChangePayload | null>(null)
 // `shallowRef`: the engine instance is `markRaw`d anyway, and a deep ref
 // would map `Muya` through `UnwrapRef` and lose the class's own type.
 const editor = shallowRef<Muya | null>(null)
+watch(() => commandCenterStore.activeKeybindings, () => {
+  editor.value?.refreshShortcutHints()
+})
 const isShowClose = ref(false)
 const dialogTableVisible = ref(false)
 const tableChecker = reactive({
@@ -288,8 +284,18 @@ let scrollHandler: ((e: Event) => void) | null = null
 // Keep engine undo history per tab; the store uses a separate save-tracking history shape.
 const engineHistoryByTab = new Map<string, ISerializedHistory>()
 
+const headingFoldsByTab = new Map<string, { markdown: string; folds: IHeadingFoldState[] }>()
+
+const captureHeadingFolds = (): void => {
+  if (!editor.value || !renderedDocumentId || !tabs.value.some(tab => tab.id === renderedDocumentId)) return
+  headingFoldsByTab.set(renderedDocumentId, {
+    markdown: editor.value.getMarkdown(),
+    folds: editor.value.getHeadingFoldState()
+  })
+}
+
 // Capture the WYSIWYG caret before source mode moves DOM focus into CodeMirror.
-let preSourceModeSelection: IHistorySelection | null = null
+let preSourceModeSelection: TSelectionState | null = null
 
 // Track save state by content with monotonic IDs; undo depth is reused for different documents.
 const syntheticHistoryByTab = new Map<string, SyntheticHistory>()
@@ -318,11 +324,9 @@ const pruneClosedTabState = (liveTabIds: Set<string>): void => {
   for (const id of syntheticHistoryByTab.keys()) {
     if (!liveTabIds.has(id)) syntheticHistoryByTab.delete(id)
   }
-}
-
-interface SelectionFormatLike {
-  type: string
-  [key: string]: unknown
+  for (const id of headingFoldsByTab.keys()) {
+    if (!liveTabIds.has(id)) headingFoldsByTab.delete(id)
+  }
 }
 
 // Adapt engine blockName to the functionType expected by desktop menu state.
@@ -335,89 +339,60 @@ const CONTAINER_FUNCTION_TYPE: Record<string, string> = {
   diagram: 'diagram'
 }
 
-interface EngineAffiliationEntry {
-  type: string
-  blockName: string
-  listType?: string
-  listItemType?: string
-  isLooseListItem?: boolean
-  [key: string]: unknown
-}
-
-// The engine's `selection-change` payload (since #4410) carries an
-// `affiliation` chain (shared-ancestor paragraph-type blocks, outermost-first)
-// plus per-endpoint `anchorBlockInfo`/`focusBlockInfo` describing the content
-// leaf (`type: 'span'` + `functionType`), alongside the live `anchorBlock`/
-// `focusBlock` refs (which carry `.text`). The desktop's application-menu state
-// builder (`createApplicationMenuState`) and the selected-text derivation in
-// `SELECTION_CHANGE` were written against the legacy `{ start, end, affiliation }`
-// shape, so map the new payload onto it:
-//   - `start.type`/`end.type` from the leaf info (`'span'`) so the
-//     `start.type === 'span'` guards fire,
-//   - `start.block.functionType`/`end.block.functionType` from the leaf info so
-//     code-content / table-cell detection lights up,
-//   - `start.block.text`/`end.block.text` from the live block so the store can
-//     still slice the selected text (`SELECTION_CHANGE` → search prefill),
-//   - `affiliation` straight through (entries already carry `type` +
-//     `listType`/`listItemType`/`isLooseListItem`), surfacing a derived
-//     `functionType` on `pre`/`figure` containers for table / code-fence keys.
-const adaptSelectionChange = (changes: MuyaChange) => {
-  const anchorPath = (changes.anchorPath ?? []) as Array<string | number>
-  const focusPath = (changes.focusPath ?? anchorPath) as Array<string | number>
-  const anchorBlock = changes.anchorBlock as { text?: string } | null | undefined
-  const focusBlock = changes.focusBlock as { text?: string } | null | undefined
-  const anchorInfo = changes.anchorBlockInfo as
-    { type?: string; functionType?: string } | null | undefined
-  const focusInfo = changes.focusBlockInfo as
-    { type?: string; functionType?: string } | null | undefined
-  const rawAffiliation = (changes.affiliation ?? []) as EngineAffiliationEntry[]
+// Desktop menus still use start/end spans; object selections only supply their ancestry.
+const adaptSelectionChange = ({ selection }: ISelectionChangePayload) => {
+  const text = selection?.kind === SelectionType.TEXT ? selection : null
+  const {
+    anchorBlock,
+    focusBlock,
+    anchorBlockInfo: anchorInfo,
+    focusBlockInfo: focusInfo
+  } = text?.context ?? {}
+  const rawAffiliation = selection?.context.affiliation ?? []
   const affiliation = rawAffiliation.map((entry) => {
     const functionType =
       entry.type === 'pre' || entry.type === 'figure'
         ? CONTAINER_FUNCTION_TYPE[entry.blockName]
         : undefined
-    return functionType ? { ...entry, functionType } : entry
+    if (!functionType) {
+      return {
+        ...entry
+      }
+    }
+    return {
+      ...entry,
+      functionType
+    }
   })
   return {
     start: {
-      key: anchorPath.join('/'),
-      offset: (changes.anchor?.offset ?? 0) as number,
-      block: { text: anchorBlock?.text, functionType: anchorInfo?.functionType },
+      key: text?.anchor.path.join('/') ?? '',
+      offset: text?.anchor.offset ?? 0,
+      block: {
+        text: anchorBlock?.text,
+        functionType: anchorInfo?.functionType
+      },
       type: anchorInfo?.type
     },
     end: {
-      key: focusPath.join('/'),
-      offset: (changes.focus?.offset ?? 0) as number,
-      block: { text: focusBlock?.text, functionType: focusInfo?.functionType },
+      key: text?.focus.path.join('/') ?? '',
+      offset: text?.focus.offset ?? 0,
+      block: {
+        text: focusBlock?.text,
+        functionType: focusInfo?.functionType
+      },
       type: focusInfo?.type
     },
     affiliation
   }
 }
 
-// The engine reports only committed selections, so recounting per notification
-// is cheap; a caret reports no text and stops here.
+// Native drag notifications are coalesced by the engine to one per frame.
 const setSelectionWordCountFromText = (selectedText: string) => {
   const hasSelection = selectedText.trim().length > 0
   if (!hasSelection && editorStore.selectionWordCount == null) return
 
   editorStore.SET_SELECTION_WORD_COUNT(hasSelection ? muyaWordCount(selectedText) : null)
-}
-
-// Drop live block references so cursors survive buffered-state serialization.
-const serializeCursor = (
-  selection: {
-    anchor?: { offset: number; path?: Array<string | number> }
-    focus?: { offset: number; path?: Array<string | number> }
-  } | null
-) => {
-  if (!selection) return null
-  return {
-    anchor: selection.anchor ? { offset: selection.anchor.offset } : null,
-    focus: selection.focus ? { offset: selection.focus.offset } : null,
-    anchorPath: selection.anchor?.path,
-    focusPath: selection.focus?.path
-  }
 }
 
 // Watch tab IDs to prune history maps only when tabs are added or closed.
@@ -452,7 +427,7 @@ watch(sourceCode, (isSource) => {
   }
   nextTick(() => {
     if (selectionChange.value) {
-      pushSelectionMenuState(selectionChange.value as MuyaChange)
+      pushSelectionMenuState(selectionChange.value as ISelectionChangePayload)
     } else {
       window.electron.ipcRenderer.send('mt::set-editor-format-menus-enabled', windowId, true)
     }
@@ -499,27 +474,18 @@ watch(tabSize, (value, oldValue) => {
   }
 })
 
-watch(theme, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    // Agreement：Any black series theme needs to contain dark `word`.
-    if (/dark/i.test(value)) {
-      editor.value.setOptions(
-        {
-          mermaidTheme: 'dark',
-          vegaTheme: 'dark'
-        },
-        true
-      )
-    } else {
-      editor.value.setOptions(
-        {
-          mermaidTheme: 'default',
-          vegaTheme: 'latimes'
-        },
-        true
-      )
-    }
-  }
+watch([theme, mermaidLightTheme, mermaidDarkTheme], () => {
+  if (!editor.value) return
+  const dark = isDarkThemeId(theme.value)
+  const mermaidTheme = resolveMermaidTheme(
+    theme.value,
+    mermaidLightTheme.value,
+    mermaidDarkTheme.value
+  )
+  const vegaTheme = dark ? 'dark' : 'latimes'
+  const options = editor.value.options
+  if (mermaidTheme === options.mermaidTheme && vegaTheme === options.vegaTheme) return
+  editor.value.setOptions({ mermaidTheme, vegaTheme }, true)
 })
 
 watch(sequenceTheme, (value, oldValue) => {
@@ -558,6 +524,10 @@ const applyOutlineAffectingOption = (options: Partial<IMuyaOptions>): void => {
   editorStore.REFRESH_TOC(muya.getTOC())
 }
 
+watch(cjkEmphasis, (value, oldValue) => {
+  if (value !== oldValue) applyOutlineAffectingOption({ cjkEmphasis: value })
+})
+
 watch(superSubScript, (value, oldValue) => {
   if (value !== oldValue) applyOutlineAffectingOption({ superSubScript: value })
 })
@@ -586,6 +556,10 @@ watch(texMathSingleBackslash, (value, oldValue) => {
 
 watch(texMathDoubleBackslash, (value, oldValue) => {
   if (value !== oldValue) applyOutlineAffectingOption({ texMathDoubleBackslash: value })
+})
+
+watch(fancyLists, (value, oldValue) => {
+  if (value !== oldValue) applyOutlineAffectingOption({ fancyLists: value })
 })
 
 watch(highlightSyntax, (value, oldValue) => {
@@ -833,13 +807,12 @@ const imageAction = async (
     if (file) image = file
   }
 
-  // Use the saved file directory, falling back to the project root for untitled tabs.
-  const isTabSavedOnDisk = !!currentPathname
+  const isTabSavedOnDisk = !!currentPathname && !currentFile.value.isPendingCreation
   let relativeBasePath: string | null = isTabSavedOnDisk
     ? window.path.dirname(currentPathname)
     : null
-  if (isTabSavedOnDisk && imageRelativeDirectoryBase.value !== 'file' && projectTree.value) {
-    const { pathname: rootPath } = projectTree.value as { pathname?: string }
+  if (isTabSavedOnDisk && imageRelativeDirectoryBase.value !== 'file') {
+    const rootPath = projectStore.ROOT_BASE(currentPathname)
     if (rootPath && window.fileUtils.isChildOfDirectory(rootPath, currentPathname)) {
       relativeBasePath = rootPath
     }
@@ -849,7 +822,7 @@ const imageAction = async (
     const replacement = isTabSavedOnDisk
       ? filename.replace(/\.[^/.]+$/, '')
       : ''
-    return imagePath.replace(/\${filename}/g, replacement)
+    return imagePath.replace(/\${filename}/g, () => replacement)
   }
 
   const resolvedGlobalImageFolderPath = getResolvedImagePath(imageFolderPath.value)
@@ -945,26 +918,6 @@ const muyaImageAction = (state: { src: string; alt?: string; title?: string }): 
 
 const imagePathPicker = () => {
   return editorStore.ASK_FOR_IMAGE_PATH()
-}
-
-// Growing a selection across blocks fires no `selection-change`.
-// TODO(Selection): drop this and its `keyup` branch once the engine reports it.
-const SELECTION_KEYS = new Set([
-  'Shift',
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Home',
-  'End',
-  'PageUp',
-  'PageDown'
-])
-
-const keyup = (event: KeyboardEvent) => {
-  if (!sourceCode.value && editor.value && SELECTION_KEYS.has(event.key)) {
-    setSelectionWordCountFromText(editor.value.getSelectedText())
-  }
 }
 
 const switchSpellcheckLanguage = (languageCode: unknown) => {
@@ -1096,23 +1049,55 @@ const toSearchMatches = (result: unknown) => {
   }
 }
 
+let updatingSearchSelection = false
+
+const updateSearchSelection = (operation: () => unknown): void => {
+  updatingSearchSelection = true
+  try {
+    editorStore.SEARCH(toSearchMatches(operation()))
+  } finally {
+    updatingSearchSelection = false
+  }
+}
+
 const handleSearch = (payload: unknown) => {
   if (!editor.value) return
+  const muya = editor.value
   const { value, opt } = payload as { value: string; opt?: ISearchOption }
-  editorStore.SEARCH(toSearchMatches(editor.value.search(value, opt)))
-  scrollToHighlight()
+  updateSearchSelection(() => muya.search(value, opt))
+  if (opt?.selectHighlight) scrollToSearchResult()
+}
+
+const handleSearchVisibility = (visible: unknown) => {
+  if (!editor.value) return
+  const muya = editor.value
+  updateSearchSelection(() => muya.setSearchVisible(visible === true))
+  if (visible === false && document.activeElement?.closest('.search-bar')) {
+    editor.value.domNode.focus({ preventScroll: true })
+  }
+}
+
+const focusSearchEditor = () => {
+  const muya = editor.value
+  if (!muya) return
+  const selection = muya.getSelectionState()
+  muya.domNode.focus({ preventScroll: true })
+  if (selection) muya.setSelection(selection)
 }
 
 const handReplace = (payload: unknown) => {
   if (!editor.value) return
+  const muya = editor.value
   const { value, opt } = payload as { value: string; opt?: IReplaceOption }
-  editorStore.SEARCH(toSearchMatches(editor.value.replace(value, opt)))
+  updateSearchSelection(() => muya.replace(value, { ...opt, fromSelection: true }))
+  nextTick(scrollToSearchResult)
 }
 
 const handleFindAction = (action: unknown) => {
   if (!editor.value) return
-  editorStore.SEARCH(toSearchMatches(editor.value.find(action as 'previous' | 'next')))
-  scrollToHighlight()
+  const muya = editor.value
+  updateSearchSelection(() => muya.find(action as 'previous' | 'next'))
+  if (muya.editor.searchModule.matches.length) nextTick(scrollToSearchResult)
 }
 
 const handleUploadedImage = (url: unknown, deletionUrl?: unknown) => {
@@ -1144,8 +1129,7 @@ const getCursorY = (): number | null => {
 // Only the slug-to-element pairing is cached. Positions are not: typing body
 // text moves every later heading without changing the TOC, so a stored offset
 // is stale within a keystroke and the highlight lands a section ahead.
-interface CachedHeading {
-  slug: string
+interface CachedHeading extends HeadingPosition {
   el: HTMLElement
 }
 
@@ -1162,27 +1146,34 @@ const rebuildHeadingCache = (): void => {
     .map((item, index) => {
       const el = headingEls[index] as HTMLElement | undefined
       if (!el || typeof item.slug !== 'string') return null
-      return { slug: item.slug, el }
+      return {
+        slug: item.slug,
+        el,
+        get top() {
+          if (el.getClientRects().length === 0) return null
+          // Fractional caret positions must be compared with unrounded heading positions.
+          return el.getBoundingClientRect().top
+        }
+      }
     })
     .filter((entry): entry is CachedHeading => entry != null)
 }
 
-// Measured with `getBoundingClientRect`, not `offsetTop`: the caret's position
-// is fractional, and rounding the headings to whole pixels reports the one the
-// caret sits in as the heading above it.
 const updateActiveHeading = (viewportY: number): void => {
+  // Locale and view restoration replace the whole block tree without a content-change event.
+  if (editor.value && headingElementCache.length > 0 && !headingElementCache[0].el.isConnected) {
+    editorStore.REFRESH_TOC(editor.value.getTOC())
+    rebuildHeadingCache()
+  }
   if (headingElementCache.length === 0) return
-  const positions: HeadingPosition[] = headingElementCache
-    .filter(({ el }) => el.getClientRects().length > 0)
-    .map(({ slug, el }) => ({
-      slug,
-      top: el.getBoundingClientRect().top
-    }))
-  if (positions.length) editorStore.SET_ACTIVE_HEADING(findActiveHeadingSlug(positions, viewportY))
+  editorStore.SET_ACTIVE_HEADING(findActiveHeadingSlug(headingElementCache, viewportY))
 }
+
+let revealingAnchor = false
 
 const scrollToCursor = (duration = 300) => {
   nextTick(() => {
+    if (revealingAnchor) return
     const container = getScrollContainer()
     if (!container) return
     const y = getCursorY()
@@ -1208,21 +1199,36 @@ const scrollToCords = (y: number) => {
     if (!container) return
     container.style.visibility = 'visible'
     container.style.pointerEvents = 'auto'
-    container.scrollTop = y
+    if (!revealingAnchor) container.scrollTop = y
   })
 }
 
-// Smoothly scroll the editor so `anchor` sits at the standard caret offset.
-// Shared by search highlights and non-heading in-document anchors.
-const scrollElementIntoView = (anchor: Element | null | undefined, duration = 300) => {
-  const container = getScrollContainer()
-  if (!container || !anchor) return
-  const { y } = anchor.getBoundingClientRect()
-  animatedScrollTo(container, container.scrollTop + y - STANDAR_Y, duration)
+const revealAnchor = (container: HTMLElement, top: number) => {
+  // A tab's deferred caret/viewport restoration must not cancel its link destination.
+  revealingAnchor = true
+  animatedScrollTo(container, top, 300, () => { revealingAnchor = false })
 }
 
-const scrollToHighlight = () => {
-  return scrollToElement('.mu-highlight')
+const scrollToSearchResult = () => {
+  const container = getScrollContainer()
+  if (!container) return
+  revealingAnchor = false
+  // A rapid find command supersedes any pending caret or navigation animation.
+  animatedScrollTo(container, container.scrollTop, 0)
+  const highlight = container.querySelector('.mu-highlight')
+  if (!highlight) {
+    scrollToCursor(0)
+    return
+  }
+  const bounds = container.getBoundingClientRect()
+  const match = highlight.getBoundingClientRect()
+  const bar = document.querySelector('.search-bar')?.getBoundingClientRect()
+  const top = Math.max(bounds.top + 20, (bar?.bottom ?? bounds.top) + 16)
+  const bottom = bounds.bottom - 20
+  if (match.top < top || match.bottom > bottom) {
+    const targetY = Math.min(STANDAR_Y, (top + bottom) / 2)
+    animatedScrollTo(container, container.scrollTop + match.top - targetY, 0)
+  }
 }
 
 /** Resolve TOC slugs against top-level headings in document order. */
@@ -1232,19 +1238,16 @@ const scrollToHeader = (slug: unknown) => {
   const heading = resolveTocHeadingElement(container, editorStore.listToc, slug)
   if (!heading) return
   editor.value?.revealElement(heading)
-  animatedScrollTo(container, getTocHeadingScrollTop(container, heading), 300)
+  revealAnchor(container, getTocHeadingScrollTop(container, heading))
 }
 
 // Custom anchors are resolved separately from heading slugs.
 const scrollToAnchorElement = (element: unknown) => {
   if (element instanceof Element) {
     editor.value?.revealElement(element)
-    scrollElementIntoView(element)
+    const container = getScrollContainer()
+    if (container) revealAnchor(container, container.scrollTop + element.getBoundingClientRect().y - STANDAR_Y)
   }
-}
-
-const scrollToElement = (selector: string) => {
-  scrollElementIntoView(document.querySelector(selector))
 }
 
 interface ExportOptions {
@@ -1253,6 +1256,8 @@ interface ExportOptions {
   footer?: unknown
   headerFooterStyled?: unknown
   htmlTitle?: string
+  tocTitle?: string
+  tocIncludeTopHeading?: boolean
   pageSize?: string
   pageSizeWidth?: number
   pageSizeHeight?: number
@@ -1273,7 +1278,10 @@ const handleExport = async (options: unknown) => {
 
   editorStore.flushActiveEditor()
   const extraCss = await getCssForOptions(opts as unknown as PdfCssOptions)
-  const htmlToc = getHtmlToc(muya.getTOC(), opts as unknown as HtmlTocOptions)
+  const tocOptions = {
+    tocTitle: opts.tocTitle,
+    tocIncludeTopHeading: opts.tocIncludeTopHeading
+  }
   // The hidden WYSIWYG engine keeps its pre-source-mode document until the handoff.
   const markdown = sourceCode.value ? (editorStore.currentFile?.markdown ?? '') : muya.getMarkdown()
   const header = (opts.header ?? null) as HeaderFooterPart | null
@@ -1286,7 +1294,7 @@ const handleExport = async (options: unknown) => {
           title: htmlTitle || '',
           printOptimization: false,
           extraCss,
-          toc: htmlToc,
+          tocOptions,
           dir: props.textDirection
         })
         editorStore.EXPORT({ type, content })
@@ -1316,7 +1324,7 @@ const handleExport = async (options: unknown) => {
           title: '',
           printOptimization: true,
           extraCss,
-          toc: htmlToc,
+          tocOptions,
           header,
           footer,
           headerFooterStyled: headerFooterStyled as boolean | undefined,
@@ -1342,7 +1350,7 @@ const handleExport = async (options: unknown) => {
           title: '',
           printOptimization: true,
           extraCss,
-          toc: htmlToc,
+          tocOptions,
           header,
           footer,
           headerFooterStyled: headerFooterStyled as boolean | undefined,
@@ -1372,14 +1380,21 @@ const handlePrintServiceClearup = () => {
 // every muya selection-change, and again right after a paragraph action: a no-op
 // action (e.g. "Paragraph" inside a list/quote) fires no selection-change, so the
 // clicked checkbox menu item's auto-toggled OS checkmark would otherwise linger.
-const pushSelectionMenuState = (changes: MuyaChange) => {
+const pushSelectionMenuState = (changes: ISelectionChangePayload) => {
+  const { selection } = changes
   editorStore.SELECTION_CHANGE({
     ...adaptSelectionChange(changes),
     // Read the live block tree (O(1)) rather than getState(), which deep-clones
     // the whole document — this runs on every cursor move.
     hasFrontMatter: editor.value?.editor?.scrollPage?.firstChild?.blockName === 'frontmatter'
   })
-  editorStore.SELECTION_FORMATS((changes.formats ?? []) as SelectionFormatLike[])
+  const formats =
+    selection?.kind === SelectionType.TEXT
+      ? selection.context.formats.map((token) => ({
+          ...token
+        }))
+      : []
+  editorStore.SELECTION_FORMATS(formats)
 }
 
 const handleEditParagraph = (type: unknown) => {
@@ -1399,7 +1414,7 @@ const handleEditParagraph = (type: unknown) => {
     // does not leave the clicked checkbox item checked. A real conversion fires
     // its own selection-change, which resyncs again.
     if (selectionChange.value) {
-      pushSelectionMenuState(selectionChange.value as MuyaChange)
+      pushSelectionMenuState(selectionChange.value as ISelectionChangePayload)
     }
   }
 }
@@ -1446,9 +1461,12 @@ interface FileLoadedPayload {
 const setMarkdownToEditor = (payload: unknown) => {
   const { id, markdown: newMarkdown, cursor: newCursor } = (payload ?? {}) as FileLoadedPayload
   if (editor.value) {
+    captureHeadingFolds()
     // `setContent` resets the document and clears the undo history; only set a
     // cursor afterwards (a freshly-opened file has no history to restore).
     editor.value.setContent(newMarkdown ?? '')
+    renderedDocumentId = id ?? currentFile.value?.id ?? null
+    renderedMarkdown = newMarkdown ?? ''
     // Seed baseline ID 0 from engine serialization so undoing the first edit marks the tab clean.
     if (id) {
       resetSyntheticHistory(id, editor.value.getMarkdown())
@@ -1467,6 +1485,7 @@ const setMarkdownToEditor = (payload: unknown) => {
     editorStore.UPDATE_TOC(editor.value.getTOC())
     // A freshly created/opened tab should be ready to type into.
     if (editorStore.TAKE_OPEN_INTENT(currentFile.value?.pathname) !== false) focusFreshEditor()
+    documentViewChanged()
   }
 }
 
@@ -1484,6 +1503,7 @@ interface FileChangePayload {
 }
 
 const handleFileChange = (payload: unknown) => {
+  revealingAnchor = false
   const {
     id,
     markdown: newMarkdown,
@@ -1499,6 +1519,7 @@ const handleFileChange = (payload: unknown) => {
   if (!container) return
 
   if (typeof newMarkdown === 'string') {
+    captureHeadingFolds()
     // Returning from source-code mode: the WYSIWYG engine is never unmounted
     // while source mode is up (index.vue overlays it via `v-if`), so it still
     // holds the PRE-source-mode document and undo history. Record the bulk
@@ -1577,14 +1598,24 @@ const handleFileChange = (payload: unknown) => {
       if (id) {
         getSyntheticHistory(id, editor.value.getMarkdown())
       }
+      const savedFolds = id ? headingFoldsByTab.get(id) : undefined
+      // Paths are valid only for the captured document, including after source edits or disk reloads.
+      if (savedFolds?.markdown === editor.value.getMarkdown()) {
+        editor.value.setHeadingFoldState(savedFolds.folds)
+      }
     }
   } else if (newCursor) {
     applyCursor(editor.value, newCursor)
   }
 
+  if (typeof newMarkdown === 'string') {
+    renderedDocumentId = id ?? currentFile.value?.id ?? null
+    renderedMarkdown = newMarkdown
+    documentViewChanged()
+  }
+
   if (typeof scrollTop === 'number') {
-    container.style.visibility = 'hidden'
-    container.style.pointerEvents = 'none'
+    // The synchronous rebuild and rAF scroll restore finish before paint; hiding here forces a second layout (#5860).
     scrollToCords(scrollTop)
   } else {
     container.style.visibility = 'visible'
@@ -1668,6 +1699,7 @@ const handleLanguageChanged = (newLocale?: unknown) => {
   if (editor.value) {
     const locale = typeof newLocale === 'string' ? newLocale : language.value
     editor.value.locale(getMuyaLocale(locale))
+    editorStore.REFRESH_TOC(editor.value.getTOC())
   }
 }
 const resizeObserverForEditor = new ResizeObserver(handleResetPaddingBottom)
@@ -1677,32 +1709,36 @@ onMounted(() => {
   const ele = editorRef.value
   if (!ele) return
 
-  if (!muyaPluginsRegistered) {
-    muyaPluginsRegistered = true
-    Muya.use(TableChessboard)
-    Muya.use(ParagraphQuickInsertMenu)
-    Muya.use(CodeBlockLanguageSelector)
-    Muya.use(EmojiSelector)
-    Muya.use(ImagePathPicker)
-    Muya.use(ImageEditTool, {
-      imageAction: muyaImageAction,
-      imagePathPicker,
-      imagePathAutoComplete
-    })
-    Muya.use(ImageResizeBar)
-    Muya.use(ImageToolBar)
-    Muya.use(InlineFormatToolbar)
-    Muya.use(ParagraphFrontButton)
-    Muya.use(ParagraphFrontMenu)
-    Muya.use(PreviewToolBar)
-    Muya.use(LinkTools, {
-      jumpClick
-    })
-    Muya.use(FootnoteTool)
-    Muya.use(TableColumnToolbar)
-    Muya.use(TableDragBar)
-    Muya.use(TableRowColumMenu)
-  }
+  Muya.use(TableChessboard)
+  const shortcuts = createMuyaShortcutResolvers(commandCenterStore.getAccelerator, isMac)
+  Muya.use(ParagraphQuickInsertMenu, {
+    keyboardShortcuts: false,
+    getShortcut: shortcuts.paragraph
+  })
+  Muya.use(CodeBlockLanguageSelector)
+  Muya.use(EmojiSelector)
+  Muya.use(ImagePathPicker)
+  Muya.use(ImageEditTool, {
+    imageAction: muyaImageAction,
+    imagePathPicker,
+    imagePathAutoComplete
+  })
+  Muya.use(ImageResizeBar)
+  Muya.use(ImageToolBar)
+  Muya.use(InlineFormatToolbar, {
+    keyboardShortcuts: false,
+    getShortcut: shortcuts.format
+  })
+  Muya.use(ParagraphFrontButton)
+  Muya.use(ParagraphFrontMenu, { getShortcut: shortcuts.front })
+  Muya.use(PreviewToolBar)
+  Muya.use(LinkTools, {
+    jumpClick
+  })
+  Muya.use(FootnoteTool)
+  Muya.use(TableColumnToolbar)
+  Muya.use(TableDragBar)
+  Muya.use(TableRowColumMenu)
 
   const options: Partial<IMuyaOptions> = {
     focusMode: focus.value,
@@ -1726,12 +1762,14 @@ onMounted(() => {
     codeBlockLineNumbers: codeBlockLineNumbers.value,
     listIndentation: listIndentation.value,
     frontmatterType: frontmatterType.value,
+    cjkEmphasis: cjkEmphasis.value,
     superSubScript: superSubScript.value,
     footnote: footnote.value,
     texMathDollars: texMathDollars.value,
     texMathGfm: texMathGfm.value,
     texMathSingleBackslash: texMathSingleBackslash.value,
     texMathDoubleBackslash: texMathDoubleBackslash.value,
+    fancyLists: fancyLists.value,
     highlightSyntax: highlightSyntax.value,
     inlineDiff: inlineDiff.value,
     multilineBlockquote: multilineBlockquote.value,
@@ -1749,28 +1787,33 @@ onMounted(() => {
     // Read the OS clipboard's plain text for "Paste as Plain Text" (execCommand('paste') no longer fires).
     clipboardText: () => window.electron.clipboard.readText(),
     clipboardWriteText: window.electron.clipboard.writeText,
+    documentId: () => currentFile.value?.pathname || currentFile.value?.id || '',
+    clipboardWriteImage: (data) => copyImageToClipboard(() => readImagePng(data.src), data),
+    clipboardImageAction: (src) => imageAction(clipboardImagePath(src), null),
     fetchLinkHtml: (url) => window.electron.fetchLinkHtml(url),
     // Clipboard and drag-drop handlers read these callbacks from engine options, separately from ImageEditTool.
     imageAction: muyaImageAction,
+    beforeImageDrop,
     getPathForFile: (file: File) => window.electron.webUtils.getPathForFile(file)
   }
 
-  if (/dark/i.test(theme.value)) {
-    Object.assign(options, {
-      mermaidTheme: 'dark',
-      vegaTheme: 'dark'
-    })
-  } else {
-    Object.assign(options, {
-      mermaidTheme: 'default',
-      vegaTheme: 'latimes'
-    })
-  }
+  const darkTheme = isDarkThemeId(theme.value)
+  Object.assign(options, {
+    mermaidTheme: resolveMermaidTheme(
+      theme.value,
+      mermaidLightTheme.value,
+      mermaidDarkTheme.value
+    ),
+    vegaTheme: darkTheme ? 'dark' : 'latimes'
+  })
 
   // Keep the engine outside Vue proxies: DOM/block identity is required by rendering.
   const muya = markRaw(new Muya(ele, options))
   muya.init({ focus: editorStore.TAKE_OPEN_INTENT(currentFile.value?.pathname) !== false })
   editor.value = muya
+  muya.on('image-drop-error', () => {
+    void notice.notify({ title: t('editor.imageDrop.failed'), type: 'error' })
+  })
   muya.on(
     'reading-context-menu',
     ({ event, href, image }: { event: MouseEvent; href?: string; image?: string }) => {
@@ -1828,6 +1871,10 @@ onMounted(() => {
   }
 
   const container = getScrollContainer()!
+  renderedDocumentId = currentFile.value?.id ?? null
+  renderedMarkdown = currentFile.value?.markdown ?? ''
+  releaseViewState = registerRenderedViewState({ documentId: () => renderedDocumentId, markdown: () => renderedMarkdown, view: { engine: muya, container, refreshToc: () => editorStore.UPDATE_TOC(muya.getTOC()) } })
+  muya.on('selection-change', documentViewChanged)
 
   bus.on('language-changed', handleLanguageChanged)
 
@@ -1850,6 +1897,8 @@ onMounted(() => {
   bus.on('paragraph', handleEditParagraph)
   bus.on('format', handleInlineFormat)
   bus.on('searchValue', handleSearch)
+  bus.on('search-visibility', handleSearchVisibility)
+  bus.on('search-focus-editor', focusSearchEditor)
   bus.on('replaceValue', handReplace)
   bus.on('find-action', handleFindAction)
   bus.on('insert-image', insertImage)
@@ -1881,6 +1930,8 @@ onMounted(() => {
     const { id } = currentFile.value
     if (!id) return
     const markdown = editor.value.getMarkdown()
+    renderedDocumentId = id
+    renderedMarkdown = markdown
     // Persist engine undo history separately from content-based save tracking.
     const engineHistory = editor.value.getHistory()
     engineHistoryByTab.set(id, engineHistory)
@@ -1888,7 +1939,7 @@ onMounted(() => {
       id,
       markdown,
       wordCount: muyaWordCount(markdown),
-      cursor: serializeCursor(editor.value.getSelection()),
+      cursor: editor.value.getSelectionState(),
       // Synthetic, desktop-shaped history so the store's save/dirty tracking
       // keeps working (the engine history shape is incompatible).
       history: makeSyntheticHistory(id, markdown),
@@ -1900,6 +1951,7 @@ onMounted(() => {
   // The engine does not emit `scroll`; listen on the scroll container directly
   // so the desktop can persist each tab's scroll position.
   scrollHandler = () => {
+    documentViewChanged()
     if (!sourceCode.value) updateActiveHeading(container.getBoundingClientRect().top + 80)
     if (currentFile.value) {
       editorStore.updateScrollPosition(currentFile.value.id, container.scrollTop)
@@ -1910,6 +1962,7 @@ onMounted(() => {
   editor.value.on(
     'heading-copy-link',
     async ({ key, onCopied }: { key: string; onCopied?: (ok: boolean) => void }) => {
+      editorStore.REFRESH_TOC(editor.value?.getTOC() ?? [])
       const ok = await editorStore.copyGithubSlug(key)
       onCopied?.(ok)
     }
@@ -1938,7 +1991,6 @@ onMounted(() => {
   // count/index come from a snapshot the search handlers own.
   editor.value.on('search-refreshed', (result: unknown) => {
     editorStore.SEARCH(toSearchMatches(result))
-    scrollToHighlight()
   })
 
   editor.value.on('preview-diagram', (payload: IPreviewDiagramPayload) => {
@@ -1957,14 +2009,15 @@ onMounted(() => {
     )
   })
 
-  editor.value.on('selection-change', (changes: MuyaChange) => {
-    const y = (changes.cursorCoords?.y ?? null) as number | null
+  editor.value.on('selection-change', (changes: ISelectionChangePayload) => {
+    const y = (changes.selection?.context.cursorCoords?.y ?? null) as number | null
     if (y != null && !currentFile.value?.readOnly) {
       // Before the scrolling below: a 0-duration `animatedScrollTo` assigns
       // `scrollTop` at once, moving the headings out from under `y`.
       updateActiveHeading(y)
 
-      if (typewriter.value) {
+      const followCaret = !updatingSearchSelection && !revealingAnchor
+      if (typewriter.value && followCaret) {
         const startPosition = container.scrollTop
         const toPosition = startPosition + y - STANDAR_Y
 
@@ -1975,10 +2028,11 @@ onMounted(() => {
       }
 
       // Used to fix #628: auto scroll cursor to visible if the cursor is too low.
-      if (container.clientHeight - y < 100) {
+      // Find reveals its active match after restoring focus to the search input.
+      if (followCaret && container.clientHeight - y < 100) {
         const editableHeight = container.clientHeight - 100
         animatedScrollTo(container, container.scrollTop + (y - editableHeight), 0)
-      } else if (y < 100) {
+      } else if (followCaret && y < 100) {
         // Symmetric to #628: scroll up when the cursor rises above the top edge
         // (e.g. Arrow-Up), otherwise the caret leaves the viewport (#3329).
         animatedScrollTo(container, container.scrollTop + (y - 100), 0)
@@ -1993,17 +2047,17 @@ onMounted(() => {
     // `json-change`) survives an in-session tab switch — `tab.cursor` is what
     // `handleFileChange` replays on re-activation. Cheap: serialized caret only.
     if (currentFile.value?.id && editor.value) {
-      editorStore.PERSIST_CURSOR(currentFile.value.id, serializeCursor(editor.value.getSelection()))
+      editorStore.PERSIST_CURSOR(currentFile.value.id, editor.value.getSelectionState())
     }
     pushSelectionMenuState(changes)
   })
 
-  document.addEventListener('keyup', keyup)
 
   setEditorWidth(editorLineWidth.value)
 })
 
 onBeforeUnmount(() => {
+  releaseViewState?.()
   registerDocumentView(null)
   document.removeEventListener('selectionchange', readingSelectionChanged)
   bus.off('file-loaded', setMarkdownToEditor)
@@ -2016,6 +2070,8 @@ onBeforeUnmount(() => {
   bus.off('paragraph', handleEditParagraph)
   bus.off('format', handleInlineFormat)
   bus.off('searchValue', handleSearch)
+  bus.off('search-visibility', handleSearchVisibility)
+  bus.off('search-focus-editor', focusSearchEditor)
   bus.off('replaceValue', handReplace)
   bus.off('find-action', handleFindAction)
   bus.off('insert-image', insertImage)
@@ -2040,7 +2096,6 @@ onBeforeUnmount(() => {
   bus.off('replace-misspelling', replaceMisspelling)
   bus.off('language-changed', handleLanguageChanged)
 
-  document.removeEventListener('keyup', keyup)
   editorStore.SET_SELECTION_WORD_COUNT(null)
 
   // Remove the manual scroll listener; engine `on(...)` listeners are torn down

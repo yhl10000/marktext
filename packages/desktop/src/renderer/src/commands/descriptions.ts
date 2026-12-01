@@ -9,7 +9,9 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'file.new-tab': 'commands.file.newTab',
   'file.open-file': 'commands.file.openFile',
   'file.open-folder': 'commands.file.openFolder',
+  'file.add-folder': 'commands.file.addFolder',
   'file.quick-open': 'commands.file.quickOpen',
+  'file.quick-open-recent': 'commands.file.quickOpenRecent',
   'file.import-file': 'commands.file.importFile',
   'file.reveal-in-sidebar': 'commands.file.revealInSideBar',
 
@@ -111,12 +113,15 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'window.toggle-full-screen': 'commands.window.toggleFullScreen',
 
   'window.zoomIn': 'commands.window.zoomIn',
+  'window.resetZoom': 'menu.window.resetZoom',
   'window.zoomOut': 'commands.window.zoomOut',
 
   'window.change-theme': 'commands.window.changeTheme',
 
   'view.toggle-sidebar': 'commands.view.toggleSidebar',
   'view.toggle-tabbar': 'commands.view.toggleTabbar',
+  'view.outline-collapse-all': 'commands.view.outlineCollapseAll',
+  'view.outline-expand-all': 'commands.view.outlineExpandAll',
   'view.toggle-toc': 'commands.view.toggleToc',
 
   'view.toggle-source-code-mode': 'commands.view.toggleSourceCodeMode',
@@ -157,6 +162,8 @@ const COMMAND_KEY_MAP: Record<string, string> = {
 
   'spellchecker.switch-language': 'commands.spellchecker.switchLanguage'
 }
+
+export const commandLabelKey = (id: string): string => COMMAND_KEY_MAP[id] ?? id
 
 export default (id: string): string => {
   // Resolve descriptions on each call so language changes take effect immediately.

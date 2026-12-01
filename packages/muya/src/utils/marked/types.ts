@@ -1,4 +1,5 @@
 import type { MarkedToken, Tokens } from 'marked';
+import type { ListDelimiter, ListStyle } from '../listMarker';
 import type { IGithubAlertToken } from './extensions/githubAlerts';
 import type { IMultilineBlockquoteToken } from './extensions/multilineBlockquote';
 
@@ -9,11 +10,13 @@ export interface ILexOption {
     texMathSingleBackslash?: boolean;
     texMathDoubleBackslash?: boolean;
     frontMatter?: boolean;
+    cjkEmphasis?: boolean;
     superSubScript?: boolean;
     highlightSyntax?: boolean;
     inlineDiff?: boolean;
     multilineBlockquote?: boolean;
     githubAlerts?: boolean;
+    fancyLists?: boolean;
 }
 
 export type Heading = Tokens.Heading & {
@@ -30,6 +33,9 @@ export type ListItemToken = Tokens.ListItem & {
 export type ListToken = Tokens.List & {
     listType: 'order' | 'bullet' | 'task';
     items: ListItemToken[];
+    // Set by the fancy-list tokenizer; marked's own ordered lists are decimal.
+    style?: ListStyle;
+    delimiter?: ListDelimiter;
 };
 
 // Extension tokens and synthetic block-end markers widen marked’s token shapes.

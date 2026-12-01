@@ -86,8 +86,7 @@ export class ScrollPage extends Parent {
 
     updateState(state: TState[]) {
         const { muya } = this;
-        // A resize owns references into the old tree and cannot survive a rebuild (#5394).
-        muya.eventCenter.emit('muya-transformer', { reference: null });
+        muya.ui.hideAllFloatTools();
         this.empty();
         this.append(
             ...state.map((block) => {
@@ -99,19 +98,14 @@ export class ScrollPage extends Parent {
     /** One undo step, preserving adjacent block instances; the caller restores the replacement's selection. */
     replaceBlock(block: Parent, states: TState[]): Parent[] {
         const { muya } = this;
-        muya.flush();
-        const { history, selection } = muya.editor;
-        history.cutoff(selection.getSelection() ?? undefined);
-        muya.eventCenter.emit('muya-transformer', { reference: null });
-
-        const replacements = states.map(state => ScrollPage.loadBlock(state.name).create(muya, state));
-        for (const replacement of replacements)
-            this.insertBefore(replacement, block);
-        block.remove();
-
-        muya.flush();
-        history.cutoff();
-        return replacements;
+        return muya.transact(() => {
+            muya.ui.hideAllFloatTools();
+            const replacements = states.map(state => ScrollPage.loadBlock(state.name).create(muya, state));
+            for (const replacement of replacements)
+                this.insertBefore(replacement, block);
+            block.remove();
+            return replacements;
+        });
     }
 
     queryBlock(path: TBlockPath) {

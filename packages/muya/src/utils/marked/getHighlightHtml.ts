@@ -2,14 +2,17 @@ import type { ILexOption } from './types';
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import Prism from 'prismjs';
-import cjkEmStrongExtension from './extensions/cjkEmStrong';
+import compactNestedLists from './compactNestedLists';
 import emojiExtension from './extensions/emoji';
+import fancyListsHtmlExtension from './extensions/fancyListsHtml';
 import footnoteExtension from './extensions/footnote';
 import githubAlertsExtension from './extensions/githubAlerts';
+import inlineDelimitersExtension from './extensions/inlineDelimiters';
 import inlineDiffExtension from './extensions/inlineDiff';
 import markExtension from './extensions/mark';
 import mathExtension, { doubleBackslashMathExtension, gfmMathExtension, singleBackslashMathExtension } from './extensions/math';
 import multilineBlockquoteExtension from './extensions/multilineBlockquote';
+import referenceDefinitionTabs from './extensions/referenceDefinitionTabs';
 import superSubScriptExtension from './extensions/superSubscript';
 import fm, { frontMatterRender } from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
@@ -40,18 +43,17 @@ function highlight(code: string, lang: string) {
 
 export function getHighlightHtml(src: string, options: ILexOption = {}) {
     options = Object.assign({}, DEFAULT_OPTIONS, options);
-    const { footnote, frontMatter, texMathDollars, texMathGfm, texMathSingleBackslash, texMathDoubleBackslash, superSubScript, highlightSyntax, inlineDiff, multilineBlockquote }
+    const { footnote, frontMatter, texMathDollars, texMathGfm, texMathSingleBackslash, texMathDoubleBackslash, superSubScript, highlightSyntax, inlineDiff, multilineBlockquote, fancyLists }
         = options;
 
     // Use a fresh Marked instance; repeated use() chains walkTokens and corrupts repeated renders.
-    const marked = new Marked(markedHighlight({ highlight }));
+    const marked = new Marked(markedHighlight({ highlight }), referenceDefinitionTabs());
 
     marked.use({
         walkTokens: walkTokens({ texMathDollars, texMathGfm }),
     });
 
-    // Keep CJK emphasis flanking consistent with clipboard and export rendering (#4307).
-    marked.use(cjkEmStrongExtension());
+    marked.use(inlineDelimitersExtension(options.cjkEmphasis));
 
     marked.use(emojiExtension({ isRenderEmoji: true }));
 
@@ -105,6 +107,12 @@ export function getHighlightHtml(src: string, options: ILexOption = {}) {
 
     if (footnote)
         marked.use(footnoteExtension());
+
+    if (fancyLists)
+        marked.use(fancyListsHtmlExtension());
+    else
+        // Export's pre-wrap stylesheet exposes marked's list-wrapper newlines (#5767).
+        marked.use(compactNestedLists());
 
     let html = '';
 

@@ -1,4 +1,4 @@
-import type { IHighlight } from '../../inlineRenderer/types';
+import type { IHighlight } from '../../inline/model/types';
 import type { Muya } from '../../muya';
 import type { IContentCursor, INodeOffset, IRenderCursor } from '../../selection/types';
 import type { Nullable } from '../../types';
@@ -10,6 +10,7 @@ import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS, isOsx } from '../../config';
 import Selection from '../../selection';
 import { offsetInBlockAtPoint } from '../../selection/dom';
+import { createTextSelectionState } from '../../selection/state';
 import { ChangeSource } from '../../types';
 import {
     adjustOffset,
@@ -19,6 +20,7 @@ import {
     isKeyboardEvent,
     isMouseEvent,
 } from '../../utils';
+import { editTab } from '../../utils/tab';
 import { isFoldableHeading } from '../commonMark/atxHeading/foldSection';
 import { revealBlock } from '../folding';
 
@@ -367,8 +369,8 @@ class Content extends TreeNode {
         return this.muya.editor.selection;
     }
 
-    protected get inlineRenderer() {
-        return this.muya.editor.inlineRenderer;
+    protected get inlineEngine() {
+        return this.muya.editor.inlineEngine;
     }
 
     protected get autoPairType() {
@@ -392,6 +394,8 @@ class Content extends TreeNode {
         if (!this.muya.canMutate)
             return;
         const oldText = this._text;
+        if (oldText !== text)
+            this.transactions.captureSelection();
         this._text = text;
         const { path } = this;
         if (this.blockName === 'language-input') {
@@ -402,7 +406,7 @@ class Content extends TreeNode {
         if (oldText !== text) {
             const diffs = diff(oldText, text);
 
-            this.jsonState.editOperation(path, diffToTextOp(diffs));
+            this.transactions.editOperation(path, diffToTextOp(diffs));
         }
     }
 
@@ -639,7 +643,7 @@ class Content extends TreeNode {
     }
 
     getCursor(): IContentCursor | null {
-        const selection = this.selection.getSelection();
+        const selection = this.selection.getTextSelection();
         if (selection == null)
             return null;
 
@@ -649,7 +653,6 @@ class Content extends TreeNode {
             isCollapsed,
             isSelectionInSameBlock, // This is always be true.
             direction,
-            type,
         } = selection;
 
         if (anchor.block !== this || focus.block !== this)
@@ -663,20 +666,27 @@ class Content extends TreeNode {
             isCollapsed,
             isSelectionInSameBlock,
             direction,
-            type,
         };
     }
 
     setCursor(begin: number, end: number, needUpdate = false) {
-        const anchor = { offset: begin, block: this, path: this.path };
-        const focus = { offset: end, block: this, path: this.path };
+        const anchor = {
+            offset: Math.max(0, Math.min(begin, this.text.length)),
+            block: this,
+            path: this.path,
+        };
+        const focus = {
+            offset: Math.max(0, Math.min(end, this.text.length)),
+            block: this,
+            path: this.path,
+        };
 
         if (needUpdate)
             this.update({ anchor, focus, block: this });
 
         this.muya.editor.activeContentBlock = this;
 
-        this.selection.setSelection(anchor, focus);
+        this.selection.setSelection(createTextSelectionState(anchor, focus));
     }
 
     update(_cursor?: IRenderCursor, _highlights: IHighlight[] = []) {
@@ -817,21 +827,14 @@ class Content extends TreeNode {
         return { text, needRender };
     }
 
-    protected insertTab() {
-        const { muya, text } = this;
-        const { tabSize } = muya.options;
-        const tabCharacter = String.fromCharCode(32).repeat(tabSize);
-        const { start, end } = this.getCursor()!;
-
-        if (this.isCollapsed) {
-            this.text
-                = text.substring(0, start.offset)
-                    + tabCharacter
-                    + text.substring(end.offset);
-            const offset = start.offset + tabCharacter.length;
-
-            this.setCursor(offset, offset, true);
-        }
+    protected insertTab(unindent = false) {
+        const cursor = this.getCursor();
+        if (!cursor)
+            return;
+        const edit = editTab(this.text, cursor.anchor.offset, cursor.focus.offset, this.muya.options.tabSize, unindent);
+        if (edit.text !== this.text)
+            this.text = edit.text;
+        this.setCursor(edit.anchor, edit.focus, true);
     }
 
     // Replace only if the word at the cursor still matches `word`; return whether it was applied.

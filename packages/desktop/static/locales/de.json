@@ -3,12 +3,8 @@
     "counter": {
       "words": "Wörter",
       "characters": "Zeichen",
-      "charactersNoSpaces": "Zeichen (ohne Leerzeichen)",
       "charactersWithSpaces": "Zeichen (mit Leerzeichen)",
-      "paragraphs": "Absätze",
-      "allCharacters": "Alle Zeichen",
-      "document": "Dokument",
-      "documentSelection": "Dokument / Auswahl"
+      "paragraphs": "Absätze"
     },
     "file": {
       "file": "Datei",
@@ -17,6 +13,7 @@
       "openFile": "Datei öffnen...",
       "openFolder": "Ordner öffnen...",
       "openRecent": "Zuletzt verwendet",
+      "openRecentMore": "Zuletzt verwendet durchsuchen...",
       "clearRecentlyUsed": "Zuletzt verwendet löschen",
       "save": "Speichern",
       "saveAs": "Speichern unter...",
@@ -32,7 +29,8 @@
       "closeTab": "Tab schließen",
       "closeWindow": "Fenster schließen",
       "quit": "Beenden",
-      "preferences": "Einstellungen"
+      "preferences": "Einstellungen",
+      "addFolder": "Ordner hinzufügen…"
     },
     "edit": {
       "edit": "Bearbeiten",
@@ -102,13 +100,11 @@
       "followUs": "Folgen Sie uns",
       "support": "MarkText unterstützen",
       "license": "Lizenz",
-      "about": "Über",
-      "checkUpdates": "Updates prüfen"
+      "about": "Über"
     },
     "marktext": {
       "title": "MarkText",
       "about": "Über MarkText",
-      "checkUpdates": "Nach Updates suchen...",
       "preferences": "Einstellungen",
       "services": "Dienste",
       "hide": "MarkText ausblenden",
@@ -237,12 +233,14 @@
   "sideBar": {
     "search": {
       "backToFiles": "Zurück zu Dateien",
-      "searchInFolder": "Im Ordner suchen...",
       "noFolderOpen": "Kein Ordner geöffnet",
       "noResultsFound": "Keine Ergebnisse gefunden.",
       "cancel": "Abbrechen",
-      "openFolder": "Ordner öffnen",
-      "showMoreMatches": "Weitere Treffer anzeigen"
+      "openFolder": "Ordner hinzufügen…",
+      "showMoreMatches": "Weitere Treffer anzeigen",
+      "searchInFolders": "Im Ordner suchen",
+      "partialSearch": "Einige Ordner konnten nicht durchsucht werden.",
+      "noSearchableFolders": "Keine Ordner zum Durchsuchen verfügbar."
     },
     "tree": {
       "openedFiles": "Geöffnete Dateien",
@@ -250,12 +248,21 @@
       "closeAll": "Alle schließen",
       "emptyProject": "Leeres Projekt",
       "createFile": "Datei erstellen",
-      "openFolder": "Ordner öffnen"
+      "openFolder": "Ordner öffnen",
+      "removeFolder": "Aus Seitenleiste entfernen",
+      "retryFolder": "Erneut versuchen",
+      "loadingFolder": "Ordner wird geladen…",
+      "unavailableFolder": "Ordner nicht verfügbar",
+      "folderAlreadyAdded": "Dieser Ordner wurde bereits hinzugefügt.",
+      "fileOutsideFolders": "Diese Datei befindet sich in keinem hinzugefügten Ordner.",
+      "sessionSaveFailed": "Sitzung konnte nicht gespeichert werden",
+      "resizeOpenedFiles": "Liste der geöffneten Dateien in der Größe ändern"
     },
     "toc": {
       "expand": "Inhaltsverzeichnis aufklappen",
       "collapse": "Inhaltsverzeichnis zuklappen",
       "empty": "Keine Überschriften",
+      "resize": "Breite des Inhaltsverzeichnisses ändern",
       "title": "Inhaltsverzeichnis",
       "expandAll": "Alle ausklappen",
       "collapseAll": "Alle einklappen"
@@ -264,6 +271,21 @@
       "files": "Dateien",
       "search": "Suchen",
       "settings": "Einstellungen"
+    },
+    "move": {
+      "title": "Datei oder Ordner verschieben",
+      "confirm": "Verschieben",
+      "question": "„{name}“ verschieben?",
+      "detail": "Von: {source}\nNach: {destination}\n\nDadurch ändert sich der tatsächliche Speicherort der Datei. Relative Links und Bildpfade können betroffen sein.",
+      "directoryContents": "Der Ordner wird mit seinem gesamten Inhalt verschoben.",
+      "completed": "Erfolgreich verschoben.",
+      "invalidTarget": "Wähle einen anderen Ordner innerhalb desselben geöffneten Stammordners. Verknüpfte Pfade und das Verschieben eines Ordners in sich selbst werden nicht unterstützt.",
+      "crossDevice": "Das Verschieben zwischen Laufwerken wird hier nicht unterstützt. Verwende den Dateimanager deines Systems.",
+      "conflict": "Am Zielort gibt es bereits ein Element mit diesem Namen. Benenne es um und versuche es erneut.",
+      "missing": "Quelle oder Ziel existiert nicht mehr. Aktualisiere den Ordner und versuche es erneut.",
+      "permission": "Das Element konnte nicht verschoben werden. Prüfe die Ordnerberechtigungen und ob eine andere Anwendung es verwendet.",
+      "openElsewhere": "Schließe vor dem Verschieben diese Datei und alle Dokumente aus diesem Ordner in anderen MarkText-Fenstern.",
+      "destinationOpen": "Am Zielpfad ist bereits ein Dokument geöffnet. Schließe es und versuche es erneut."
     }
   },
   "titleBar": {
@@ -286,8 +308,16 @@
     "placeholders": {
       "selectOption": "Option auswählen",
       "searchFileToOpen": "Datei zum Öffnen suchen",
-      "selectLanguage": "Sprache auswählen"
-    }
+      "selectLanguage": "Sprache auswählen",
+      "searchRecentFilesAndFolders": "Zuletzt verwendete Dateien und Ordner durchsuchen"
+    },
+    "recentlyOpened": "zuletzt verwendet",
+    "fileResults": "Dateiergebnisse",
+    "folders": "Ordner",
+    "files": "Dateien",
+    "removeFromRecent": "Aus \"Zuletzt verwendet\" entfernen",
+    "noResults": "Keine Treffer",
+    "noRecentFiles": "Keine zuletzt verwendeten Dateien oder Ordner"
   },
   "exportSettings": {
     "autoNumberingHeadings": "Automatische Nummerierung der Überschriften",
@@ -377,100 +407,15 @@
     "title": "Einstellungen",
     "learnMore": "Mehr erfahren: {name}",
     "search": {
-      "placeholder": "In Einstellungen suchen...",
-      "categories": {
-        "general": "Allgemein",
-        "editor": "Editor",
-        "markdown": "Markdown",
-        "theme": "Theme",
-        "image": "Bild",
-        "view": "Ansicht",
-        "searcher": "Suche",
-        "watcher": "Watcher",
-        "spelling": "Rechtschreibung",
-        "custom css": "Benutzerdefiniertes CSS"
-      },
-      "items": {
-        "autoSave": "Den bearbeiteten Inhalt automatisch speichern",
-        "autoSaveDelay": "Die Zeit in ms nach einer Änderung, bis die Datei gespeichert wird",
-        "autoNormalizeLineEndings": "Zeilenenden beim Öffnen von Dateien automatisch normalisieren. Wenn deaktiviert, werden Dateien unverändert geöffnet.",
-        "titleBarStyle": "Der Titelleisten-Stil (nur Windows und Linux-System)",
-        "openFilesInNewWindow": "Dateien in einem neuen Fenster öffnen",
-        "openFilesInPreviewMode": "Sidebar-Dateien in Vorschauregistern öffnen",
-        "openFolderInNewWindow": "Ordner über Menü in einem neuen Fenster öffnen",
-        "zoom": "Das Zoom-Level. Zwischen 0.5 und 2.0 inklusive",
-        "hideScrollbar": "Ob Scrollbalken ausgeblendet werden sollen",
-        "wordWrapInToc": "Ob Zeilenumbruch im Inhaltsverzeichnis aktiviert werden soll",
-        "fileSortBy": "Dateien im geöffneten Ordner nach Erstellungszeit, Änderungszeit und Titel sortieren",
-        "startUpAction": "Die Aktion nach MarkText-Start, letzten bearbeiteten Inhalt öffnen, angegebenen Ordner öffnen oder leere Seite",
-        "restoreLayoutState": "Vorherigen Editorzustand beim Start wiederherstellen",
-        "defaultDirectoryToOpen": "Das Standard-Verzeichnis, das beim Start geöffnet werden soll, wenn startUp=folder",
-        "language": "Die Sprache, die MarkText verwendet",
-        "editorFontFamily": "Editor-Schriftfamilie",
-        "fontSize": "Schriftgröße in Pixeln",
-        "lineHeight": "Zeilenhöhe",
-        "wrapCodeBlocks": "Text in Codeblöcken umbrechen",
-        "editorLineWidth": "Definiert die maximale Editor-Bereichsbreite. Ein leerer String oder Suffixe von ch (Zeichen), px (Pixel) oder % (Prozent) sind erlaubt",
-        "codeFontSize": "Schriftgröße im Codeblock, der Bereich ist 12 ~ 18",
-        "codeFontFamily": "Code-Schriftart. Gilt für Inline-Code und Codeblöcke.",
-        "codeBlockLineNumbers": "Ob Zeilennummern angezeigt werden sollen",
-        "sourceCodeLineNumbers": "Zeilennummern im Quellcode-Modus anzeigen",
-        "trimUnnecessaryCodeBlockEmptyLines": "Leere Zeilen am Anfang und Ende des Codeblocks entfernen",
-        "autoPairBracket": "Automatische Klammern beim Bearbeiten",
-        "autoPairMarkdownSyntax": "Markdown-Syntax automatisch vervollständigen",
-        "autoPairQuote": "Automatische Vervollständigung von Anführungszeichen",
-        "endOfLine": "Das Zeilenendezeichen am Ende jeder Zeile. Der Standardwert ist default, der das Standard-Zeilenendezeichen Ihres Betriebssystems auswählt",
-        "defaultEncoding": "Die Standard-Dateikodierung",
-        "autoGuessEncoding": "Versuchen, die Dateikodierung beim Öffnen von Dateien automatisch zu erraten",
-        "trimTrailingNewline": "Die Option zum Entfernen nachfolgender Zeilenumbrüche",
-        "textDirection": "Die Schreibrichtung des Textes",
-        "hideQuickInsertHint": "Hinweis zum schnellen Erstellen von Absätzen ausblenden",
-        "hideLinkPopup": "Link-Popup ausblenden, wenn der Cursor über dem Link schwebt",
-        "autoCheck": "Ob verwandte Aufgabe automatisch geprüft werden soll",
-        "preferLooseListItem": "Der bevorzugte Listentyp",
-        "bulletListMarker": "Die Markierung in Aufzählungslisten",
-        "orderListDelimiter": "Das Trennzeichen in geordneten Listen",
-        "preferHeadingStyle": "Der bevorzugte Überschriften-Stil in MarkText",
-        "tabSize": "Tab durch x Leerzeichen ersetzen",
-        "listIndentation": "Einrückung der Liste auswählen",
-        "frontmatterType": "Der Frontmatter-Typ",
-        "superSubScript": "Pandocs Markdown-Erweiterung für hoch- und tiefgestellte Zeichen aktivieren",
-        "footnote": "Pandocs Markdown-Erweiterung für Fußnoten aktivieren",
-        "texMathDollars": "Pandocs Markdown-Erweiterung tex_math_dollars aktivieren",
-        "texMathGfm": "Pandocs Markdown-Erweiterung tex_math_gfm aktivieren",
-        "texMathSingleBackslash": "Pandocs Markdown-Erweiterung tex_math_single_backslash aktivieren",
-        "texMathDoubleBackslash": "Pandocs Markdown-Erweiterung tex_math_double_backslash aktivieren",
-        "highlightSyntax": "Die nicht standardmäßige ==text==-Hervorhebungssyntax aktivieren",
-        "inlineDiff": "Die nicht standardmäßige Inline-Diff-Syntax {+ … +} / [- … -] aktivieren",
-        "multilineBlockquote": "Die nicht standardmäßige mehrzeilige Zitat-Syntax >>> … >>> aktivieren",
-        "githubAlerts": "GitHub-Hinweise",
-        "isHtmlEnabled": "HTML-Rendering aktivieren",
-        "softNewlineAsSpace": "Weiche Zeilenumbrüche als Leerzeichen behandeln",
-        "sequenceTheme": "Sequenzdiagramm-Theme",
-        "plantumlServer": "PlantUML-Server-URL",
-        "theme": "Das in MarkText verwendete Theme auswählen",
-        "followSystemTheme": "Systemdesign folgen",
-        "lightModeTheme": "Design, das verwendet werden soll, wenn sich das System im hellen Modus befindet",
-        "darkModeTheme": "Design, das verwendet werden soll, wenn sich das System im dunklen Modus befindet",
-        "spellcheckerEnabled": "Ob Rechtschreibprüfung aktiviert ist",
-        "spellcheckerNoUnderline": "Rechtschreibfehler nicht unterstreichen",
-        "spellcheckerLanguage": "Die Rechtschreibprüfungs-Sprache",
-        "imageInsertAction": "Das Standardverhalten nach dem Einfügen von Bildern aus einem lokalen Ordner",
-        "imagePreferRelativeDirectory": "Ob das relative Bildverzeichnis bevorzugt werden soll",
-        "imageRelativeDirectoryBase": "Wohin relative Bilder kopiert werden",
-        "imageRelativeDirectoryName": "Der relative Bildordner-Name",
-        "fileSortOrder": "Sortierreihenfolge für Dateien in geöffneten Ordnern: aufsteigend oder absteigend.",
-        "openedFilesInSidebar": "Ob geöffnete Dateien in der Seitenleiste angezeigt werden sollen.",
-        "showPandocConvert": "Pandoc-Konvertierungsmenü anzeigen. Erfordert eine Pandoc-Installation."
-      }
+      "placeholder": "In Einstellungen suchen..."
     },
     "categories": {
       "general": "Allgemein",
-      "editor": "Editor",
+      "appearance": "Darstellung",
+      "editor": "Bearbeiten",
+      "files": "Dateien und Speichern",
       "markdown": "Markdown",
-      "spelling": "Rechtschreibung",
-      "theme": "Design",
-      "image": "Bild",
+      "images": "Bilder und Export",
       "keybindings": "Tastenkürzel"
     },
     "general": {
@@ -491,36 +436,50 @@
         "hideScrollbars": "Bildlaufleisten ausblenden",
         "openFilesInNewWindow": "Dateien in neuem Fenster öffnen",
         "openFoldersInNewWindow": "Ordner in neuem Fenster öffnen",
-        "zoom": "Zoom"
+        "zoom": "Zoom",
+        "openFilesInNewWindowNote": "Wenn aktiviert, werden Dateien in einem neuen Fenster geöffnet. Andernfalls werden sie in Tabs im aktuellen Fenster geöffnet.",
+        "openFoldersInNewWindowNote": "Wenn aktiviert, werden Ordner in einem neuen Fenster geöffnet. Andernfalls ersetzen sie den Ordner im aktuellen Fenster."
       },
       "startup": {
-        "title": "Start",
-        "layoutOptions": "Layout-Optionen",
-        "startupFilesFolders": "Startdateien/-ordner",
-        "restorePreviousState": "Vorherigen Editorzustand wiederherstellen",
-        "openBlankState": "Leeren Zustand öffnen",
-        "openDefaultDirectory": "Standardverzeichnis öffnen",
-        "openLastFolder": "Geöffneten Ordner wiederherstellen",
-        "restoreAll": "Alle geöffneten Dateien und Ordner wiederherstellen",
+        "title": "Start und Wiederherstellung",
+        "openDefaultDirectory": "Ausgewählten Ordner öffnen",
+        "openLastFolder": "Letzten Arbeitsbereich öffnen",
+        "restoreAll": "Alle Fenster wiederherstellen",
         "selectFolder": "Ordner auswählen",
-        "openBlankPage": "Leere Seite öffnen"
+        "openBlankPage": "Neues leeres Dokument",
+        "action": "Beim Start",
+        "restoreLastWindow": "Das zuletzt aktive Fenster wiederherstellen",
+        "restoreLayoutState": "Fensterlayout wiederherstellen",
+        "restoreLayoutStateNote": "Beim Neustart Fenstergröße, Position und Layout wie die Seitenleiste wiederherstellen.",
+        "restoreEditors": "Geöffnete Dateien wiederherstellen",
+        "restoreEditorsNote": "Beim Neustart die vorherigen Datei-Tabs erneut öffnen.",
+        "restoreViewState": "Lesepositionen und Auswahl wiederherstellen",
+        "restoreViewStateNote": "Beim Wiederherstellen einer Datei zur letzten Leseposition und Auswahl zurückkehren.",
+        "failure": "Die Einstellungen konnten nicht gespeichert werden. Die bisherigen Einstellungen bleiben gültig."
       },
       "pandoc": {
         "title": "Pandoc-Konvertierung",
-        "description": "Pandoc-Konvertierungsmenü anzeigen",
-        "detailedDescription": "Erfordert eine Pandoc-Installation",
+        "description": "Pandoc-Konvertierung aktivieren",
+        "detailedDescription": "Zeigt Konvertierungsbefehle im Menü an. Pandoc muss installiert sein.",
         "found": "Gefunden: {path}",
-        "notFound": "Nicht gefunden",
-        "recheck": "Erneut prüfen"
+        "notFound": "Nicht gefunden"
       },
       "sidebar": {
-        "title": "Seitenleiste",
+        "title": "Seitenleiste und Inhaltsverzeichnis",
         "wrapTextInToc": "Text im Inhaltsverzeichnis umbrechen",
+        "tocPosition": "Position des Inhaltsverzeichnisses",
+        "tocLeft": "Links",
+        "tocRight": "Rechts",
         "showOpenedFiles": "Geöffnete Dateien anzeigen",
         "autoReveal": "Aktive Datei in der Seitenleiste anzeigen",
         "openFilesInPreviewMode": "Sidebar-Dateien in Vorschauregistern öffnen. Bearbeiten oder Doppelklicken behält das Register bei.",
-        "excludePatterns": "Ausschlussmuster",
-        "excludePatternsNotes": "Hinweise zu Ausschlussmustern",
+        "excludePatterns": "Ausschlussregeln für den Dateibaum",
+        "excludePatternsNotes": "Pfade, die einer glob-Regel entsprechen, werden aus dem Dateibaum ausgeschlossen. Drücken Sie Enter, um eine Regel hinzuzufügen, und klicken Sie auf ×, um sie zu entfernen; Kommas innerhalb einer Regel bleiben erhalten. Öffnen Sie den Ordner erneut, um die Änderungen vollständig anzuwenden.",
+        "removePattern": "Entfernen",
+        "newPattern": "Neue Ausschlussregel",
+        "patternExample": "Zum Beispiel: **/drafts/** oder *.tmp",
+        "patternSaveError": "Die Ausschlussregeln konnten nicht gespeichert werden. Die gespeicherten Regeln wurden beibehalten. Bitte versuchen Sie es erneut.",
+        "patternHelp": "Syntax von glob-Mustern",
         "fileSortBy": {
           "title": "Dateien sortieren nach",
           "creationTime": "Erstellungszeit",
@@ -535,24 +494,25 @@
           "newestFirst": "Neueste zuerst"
         }
       },
-      "misc": {
-        "title": "Verschiedenes",
-        "language": {
-          "title": "Sprache",
-          "english": "English",
-          "chinese": "简体中文",
-          "traditionalChinese": "繁體中文",
-          "spanish": "Español",
-          "french": "Français",
-          "german": "Deutsch",
-          "japanese": "日本語",
-          "korean": "한국어",
-          "dutch": "Nederlands",
-          "portuguese": "Português",
-          "turkish": "Türkçe",
-          "russian": "Русский"
-        }
-      }
+      "language": {
+        "title": "Sprache",
+        "english": "English",
+        "chinese": "简体中文",
+        "traditionalChinese": "繁體中文",
+        "spanish": "Español",
+        "french": "Français",
+        "german": "Deutsch",
+        "japanese": "日本語",
+        "korean": "한국어",
+        "dutch": "Nederlands",
+        "portuguese": "Português",
+        "turkish": "Türkçe",
+        "russian": "Русский",
+        "italian": "Italiano",
+        "polish": "Polski",
+        "label": "Oberflächensprache"
+      },
+      "openingMode": "Öffnungsmodus"
     },
     "editor": {
       "title": "Editor",
@@ -561,7 +521,7 @@
         "fontSize": "Schriftgröße",
         "lineHeight": "Zeilenhöhe",
         "fontFamily": "Schriftfamilie",
-        "maxWidth": "Maximale Breite",
+        "maxWidth": "Maximale Breite des Editorinhalts",
         "maxWidthNotes": "Maximale Breite des Editor-Inhalts. Geben Sie eine Zahl gefolgt von px, ch (Zeichen) oder % ein, z. B. 800px, 80ch oder 60%. Leer lassen, um die Standardbreite zu verwenden.",
         "maxWidthInvalid": "Geben Sie eine Zahl gefolgt von px, ch oder % ein, z. B. 800px.",
         "codeFontFamily": "Code-Schriftart",
@@ -569,20 +529,21 @@
       },
       "codeBlock": {
         "title": "Code-Block",
-        "fontSize": "Schriftgröße",
+        "fontSize": "Schriftgröße für Codeblöcke",
         "showLineNumbers": "Zeilennummern anzeigen",
         "removeEmptyLines": "Leere Zeilen entfernen"
       },
       "writingBehavior": {
-        "title": "Schreibverhalten",
+        "title": "Schreibeinstellungen",
         "autoCloseBrackets": "Klammern automatisch schließen",
-        "autoCompleteMarkdown": "Markdown automatisch vervollständigen",
+        "autoCompleteMarkdown": "Markdown-Zeichen paarweise ergänzen",
         "autoCloseQuotes": "Anführungszeichen automatisch schließen"
       },
       "fileRepresentation": {
         "title": "Dateidarstellung",
-        "tabWidth": "Tab-Breite",
-        "lineSeparator": "Zeilentrenner",
+        "tabWidth": "Eingabe mit der Tabulatortaste",
+        "tabInputNotes": "Wähle Leerzeichen oder ein echtes Tabulatorzeichen. Vorhandene Tabulatoren verwenden Tabstopps im Abstand von vier Spalten. In Listen und Tabellen ändert Tab die Verschachtelung oder wechselt zwischen Zellen.",
+        "lineSeparator": "Standard-Zeilenende für Dateien",
         "defaultEncoding": "Standard-Kodierung",
         "autoDetectEncoding": "Kodierung automatisch erkennen",
         "trailingNewlines": {
@@ -607,7 +568,7 @@
         },
         "hideQuickInsertHint": "Schnelleinfügung-Hinweis ausblenden",
         "hideLinkPopup": "Link-Popup ausblenden",
-        "autoCheck": "Automatische Überprüfung",
+        "autoCheck": "Über- und Unteraufgaben gemeinsam markieren",
         "autoNormalizeLineEndings": "Zeilenenden beim Öffnen automatisch auf LF normalisieren",
         "wrapCodeBlocks": "Code-Blöcke umbrechen",
         "sourceCodeLineNumbers": "Zeilennummern im Quellcode-Modus anzeigen"
@@ -623,7 +584,7 @@
       "folderSetting": {
         "title": "Ordnereinstellungen",
         "globalFolder": "Globaler Bilderordner",
-        "open": "Öffnen",
+        "open": "Ordner auswählen…",
         "showInFolder": "Im Ordner anzeigen",
         "preferRelative": "Relatives Verzeichnis bevorzugen",
         "relativeCopyLocation": "Bild relativ kopieren zu",
@@ -634,21 +595,19 @@
       },
       "uploader": {
         "title": "Bild-Uploader",
-        "currentUploader": "Aktueller Uploader: {name}",
-        "picgoNotInstalled": "PicGo nicht installiert",
-        "picgoInstalled": "PicGo installiert",
-        "picgoDetectionFailed": "PicGo-Erkennung fehlgeschlagen",
+        "picgoNotInstalled": "PicGo-Core nicht installiert",
+        "picgoInstalled": "PicGo-Core installiert",
+        "picgoDetectionFailed": "PicGo-Core-Erkennung fehlgeschlagen",
         "debugInfo": "Debug-Informationen",
         "npmInstallCommand": "npm install picgo -g",
         "yarnInstallCommand": "yarn global add picgo",
         "pnpmInstallCommand": "pnpm add -g picgo",
         "chooseInstallMethod": "Installationsmethode wählen:",
-        "retestPicgo": "Erneut testen",
         "lastDetectionTime": "Letzte Erkennungszeit",
         "usageGuide": {
-          "title": "PicGo Grundlegende Anleitung",
+          "title": "PicGo-Core Grundlegende Anleitung",
           "step1": "Uploader konfigurieren",
-          "step1Description": "Verwenden Sie den folgenden Befehl, um den PicGo-Uploader zu konfigurieren:",
+          "step1Description": "Verwenden Sie den folgenden Befehl, um den PicGo-Core-Uploader zu konfigurieren:",
           "step2": "Bilder hochladen",
           "step2Description": "Verwenden Sie den folgenden Befehl, um Bilder hochzuladen:",
           "step3": "Konfiguration anzeigen",
@@ -657,19 +616,14 @@
         },
         "scriptDescription": "Skriptbeschreibung",
         "scriptLocation": "Skriptort",
-        "save": "Speichern",
-        "saveConfig": "Konfiguration speichern",
-        "scriptConfigSaved": "Skriptkonfiguration gespeichert",
         "services": {
-          "picgo": "PicGo",
+          "picgo": "PicGo-Core",
           "cliScript": "CLI-Skript"
         },
         "pleaseInstall": "Bitte installieren",
         "scriptPath": "Skriptpfad",
-        "picgoDetection": "PicGo-Erkennung",
         "lastSuccessTime": "Letzte erfolgreiche Zeit",
-        "neverDetected": "Nie erkannt",
-        "neverSuccessful": "Nie erfolgreich"
+        "invalidScript": "Gib den Pfad zu einem vorhandenen ausführbaren Skript ein."
       },
       "defaultBehavior": "Standardverhalten nach dem Einfügen oder Ziehen eines Bildes in MarkText"
     },
@@ -679,11 +633,11 @@
         "title": "Erweiterungen",
         "superSubScript": "Hoch-/Tiefgestellt",
         "footnote": "Fußnote",
-        "footnoteNotes": "Fußnoten",
         "texMathDollars": "TeX-Mathematik mit $ und $$",
         "texMathGfm": "GitHub-TeX-Mathematik ($`…`$ und ```math)",
         "texMathSingleBackslash": "TeX-Mathematik mit einfachem Backslash",
         "texMathDoubleBackslash": "TeX-Mathematik mit doppeltem Backslash",
+        "fancyLists": "Listen mit Buchstaben und römischen Ziffern",
         "highlightSyntax": "Hervorhebung (==text==)",
         "inlineDiff": "Inline-Diff ({+ … +})",
         "multilineBlockquote": "Mehrzeiliges Zitat (>>>)",
@@ -701,6 +655,12 @@
           "handDrawn": "Handgezeichnet",
           "simple": "Einfach"
         },
+        "mermaidLightTheme": {
+          "title": "Mermaid-Theme für helle MarkText-Themes"
+        },
+        "mermaidDarkTheme": {
+          "title": "Mermaid-Theme für dunkle MarkText-Themes"
+        },
         "plantumlServer": {
           "title": "PlantUML-Server-URL"
         }
@@ -714,6 +674,8 @@
         "title": "Verschiedenes"
       },
       "compatibility": {
+        "cjkEmphasis": "CJK-Hervorhebungskompatibilität",
+        "cjkEmphasisNote": "Lockert Hervorhebungsgrenzen für chinesischen, japanischen und koreanischen Text und fette Beschriftungen mit abschließendem ：. Dies ist eine CommonMark-Syntaxerweiterung.",
         "enableHtml": "HTML-Unterstützung aktivieren",
         "softNewlineAsSpace": "Weiche Zeilenumbrüche als Leerzeichen behandeln",
         "title": "Kompatibilität"
@@ -736,42 +698,46 @@
     },
     "theme": {
       "title": "Design",
-      "followSystemTheme": "Systemdesign folgen",
-      "followSystemNote": "Wenn Sie dem Systemthema folgen, ist die Themenliste unten gesperrt. Deaktivieren Sie dies, um Themen frei zu wechseln.",
-      "modeThemes": "Design-Auswahl",
+      "followSystemTheme": "Systemdarstellung folgen",
+      "followSystemNote": "Wähle unten separate Designs für den dunklen und hellen Modus.",
       "lightModeTheme": "Helles Modus-Design",
       "darkModeTheme": "Dunkles Modus-Design",
       "customCss": "Benutzerdefiniertes CSS",
-      "importCustomThemes": "Benutzerdefinierte Designs importieren",
-      "importTheme": "Design importieren",
-      "openFolder": "Ordner öffnen",
-      "openThemesFolder": "Design-Ordner öffnen"
+      "chooseTheme": "Thema auswählen",
+      "chooseFor": "{name} auswählen",
+      "searchThemes": "Themen suchen",
+      "filterLabel": "Thementyp",
+      "filter": {
+        "all": "Alle",
+        "light": "Hell",
+        "dark": "Dunkel"
+      },
+      "noResults": "Keine passenden Themen gefunden."
     },
     "keybindings": {
       "title": "Tastenkürzel",
-      "description": "Tastenkürzel anpassen",
-      "save": "Speichern",
+      "description": "Wähle zum Ändern eines Tastenkürzels die Tastenkombination aus und drücke dann die neue Kombination",
       "restoreDefaults": "Standardwerte wiederherstellen",
       "debugOptions": "Debug-Optionen",
       "dumpKeyboardInfo": "Tastatur-Informationen ausgeben",
       "failedToSave": "Speichern der Tastenkürzel fehlgeschlagen",
-      "keyInputDialog": {
-        "instructions": "Drücken Sie die Tastenkombination, die Sie zuweisen möchten",
-        "invalidKeybinding": "Ungültiges Tastenkürzel",
-        "placeholder": "Tasten drücken..."
-      },
-      "online": "Online",
+      "online": "Dokumentation der Tastenkürzel",
       "saveError": "Fehler beim Speichern der Tastenkürzel",
       "shortcutInUse": "Tastenkürzel wird verwendet",
-      "shortcutInUseMessage": "Dieses Tastenkürzel ist bereits {accelerator} zugeordnet",
-      "table": {
-        "description": "Beschreibung",
-        "edit": "Bearbeiten",
-        "keyCombination": "Tastenkombination",
-        "options": "Optionen",
-        "reset": "Zurücksetzen",
-        "unbind": "Aufheben"
+      "shortcutInUseMessage": "{accelerator} ist bereits {commands} zugewiesen.",
+      "windowAndNavigation": "Fenster und Navigation",
+      "loadError": "Tastenkürzel konnten nicht geladen werden.",
+      "reload": "Neu laden",
+      "viewConflict": "{name} anzeigen",
+      "editShortcut": "Tastenkürzel für {name} bearbeiten",
+      "unbound": "Nicht zugewiesen",
+      "recorder": {
+        "placeholder": "Tastenkombination drücken",
+        "invalidKeybinding": "Ungültiges Tastenkürzel"
       }
+    },
+    "fontStack": {
+      "noMatches": "Keine passenden Schriftarten"
     },
     "selectFont": "Schrift auswählen",
     "spellchecker": {
@@ -789,6 +755,16 @@
       "enableSpellChecking": "Rechtschreibprüfung aktivieren",
       "hideMarksForErrors": "Markierungen für Rechtschreibfehler ausblenden",
       "title": "Rechtschreibprüfung"
+    },
+    "explanations": {
+      "taskCascade": "Das Markieren einer übergeordneten Aufgabe aktualisiert ihre Unteraufgaben und umgekehrt.",
+      "markdownPairs": "Ergänzt beim Tippen gepaarte Markdown-Zeichen wie Sternchen, Unterstriche und Backticks.",
+      "lineEndings": "Gilt für neue Dateien sowie gemischte oder nicht erkannte Zeilenenden. Dateien mit erkanntem LF oder CRLF behalten ihr Format."
+    },
+    "commandDetection": {
+      "checking": "Wird geprüft…",
+      "recheck": "Erneut prüfen",
+      "failed": "Erkennung fehlgeschlagen. Bitte erneut prüfen."
     }
   },
   "about": {
@@ -810,6 +786,7 @@
       "moveFile": "Datei verschieben",
       "renameFile": "Datei umbenennen",
       "quickOpen": "Schnell öffnen",
+      "quickOpenRecent": "Zuletzt verwendete Dateien schnell öffnen",
       "changeEncoding": "Kodierung ändern",
       "changeLineEnding": "Zeilenendezeichen ändern",
       "trailingNewline": "Abschließende neue Zeile",
@@ -824,7 +801,8 @@
       "exportFile": "Datei exportieren",
       "exportFilePdf": "Als PDF exportieren",
       "zoom": "Zoom",
-      "checkUpdate": "Nach Updates suchen"
+      "checkUpdate": "Nach Updates suchen",
+      "addFolder": "Ordner hinzufügen…"
     },
     "edit": {
       "undo": "Rückgängig",
@@ -903,6 +881,8 @@
       "toggleTypewriterMode": "Schreibmaschinen-Modus umschalten",
       "toggleFocusMode": "Fokus-Modus umschalten",
       "toggleSidebar": "Seitenleiste umschalten",
+      "outlineCollapseAll": "Inhaltsverzeichnis: Alle einklappen",
+      "outlineExpandAll": "Inhaltsverzeichnis: Alle ausklappen",
       "toggleToc": "Inhaltsverzeichnis umschalten",
       "toggleTabbar": "Tab-Leiste umschalten",
       "toggleDevTools": "Entwicklertools umschalten",
@@ -946,18 +926,14 @@
     "changesWillBeLost": "Änderungen gehen verloren",
     "close": "Schließen",
     "dontSave": "Nicht speichern",
-    "file": "Datei",
     "fileExists": "Datei existiert bereits: {filename}",
-    "files": "Dateien",
     "importWarning": "Import-Warnung",
     "installPandoc": "Pandoc wurde nicht gefunden. Installieren Sie es, oder setzen Sie die Umgebungsvariable MARKTEXT_PANDOC auf den Pfad zur pandoc-Binary und starten Sie MarkText neu.",
     "exportWarning": "Export-Warnung",
     "exportWarningMore": "…und {count} weitere",
-    "keepOpen": "Offen halten",
     "replace": "Ersetzen",
     "save": "Speichern",
     "saveChanges": "Änderungen speichern",
-    "saveFailure": "Speichern fehlgeschlagen",
     "unsafeFileTitle": "Möglicherweise unsichere Datei",
     "unsafeFileMessage": "Dieser Link öffnet eine Datei, die Code ausführen kann",
     "unsafeFileDetail": "„{name}“ ist eine ausführbare Datei oder ein Skript. Das Öffnen kann Programme auf Ihrem Computer ausführen. Fahren Sie nur fort, wenn Sie diesem Dokument vertrauen.",
@@ -968,10 +944,8 @@
     "copyError": "Kopierfehler",
     "initializationFailed": "Initialisierung fehlgeschlagen {hint}",
     "otherInstanceDetected": "Eine andere Instanz von MarkText läuft bereits",
-    "report": "Melden",
     "startupError": "Startfehler",
     "terminatedDueToError": "Aufgrund eines Fehlers beendet",
-    "unexpectedErrorWithMessage": "Unerwarteter Fehler mit Nachricht {message}",
     "unexpectedMainProcess": "Unerwarteter Hauptprozess-Fehler",
     "unexpectedRendererProcess": "Unerwarteter Renderer-Prozess-Fehler"
   },
@@ -981,7 +955,6 @@
   },
   "store": {
     "editor": {
-      "anchorLinkCopied": "Anker-Link kopiert",
       "tabNotFound": "Tab nicht gefunden",
       "tocItemNotFound": "Inhaltsverzeichnis {key} nicht gefunden",
       "errorLoadingTabTitle": "Fehler beim Laden des Tabs",
@@ -1002,6 +975,11 @@
     "unexpectedError": "Unerwarteter Rechtschreibprüfungsfehler"
   },
   "editor": {
+    "imageDrop": {
+      "saveTitle": "Dokument speichern, um ein relatives Bildverzeichnis zu verwenden",
+      "saveMessage": "Wenn Sie das Dokument speichern, wird das Bild im konfigurierten relativen Verzeichnis gespeichert. Wenn Sie abbrechen, wird das Bild im globalen Bildverzeichnis gespeichert.",
+      "failed": "Das Bild konnte nicht eingefügt werden"
+    },
     "export": {
       "error": "Export-Fehler",
       "errorExporting": "Fehler beim Exportieren der {type}-Datei",
@@ -1034,10 +1012,7 @@
       "error": "Druckfehler für \"{title}\"",
       "failed": "Drucken fehlgeschlagen"
     },
-    "sourceCode": {
-      "cursorNullComment": "Cursor-Null-Kommentar",
-      "imageStructureDeletedComment": "Bildstruktur-gelöscht-Kommentar"
-    },
+    "sourceCode": {},
     "spellcheck": {
       "disabledError": "Fehler beim Deaktivieren der Rechtschreibprüfung",
       "errorSwitchingLanguage": "Fehler beim Wechseln der Rechtschreibprüfungssprache {languageCode}",
@@ -1062,7 +1037,6 @@
     "closeSave": "Zum Bearbeitungsmodus wechseln und speichern",
     "exportSource": "Wählen Sie ein anderes Exportziel als die Quelldatei.",
     "unavailable": "Im Lesemodus nicht verfügbar",
-    "skipped": "Schreibgeschützte Dokumente mit ungespeicherten Änderungen wurden übersprungen.",
     "viewImage": "Bild anzeigen",
     "copyLink": "Linkadresse kopieren",
     "resumed": "Der Bearbeitungsmodus ist aktiviert. Das automatische Speichern wurde fortgesetzt."

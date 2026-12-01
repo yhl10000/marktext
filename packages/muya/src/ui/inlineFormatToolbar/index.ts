@@ -1,15 +1,19 @@
 import type { VNode } from 'snabbdom';
 import type { Muya } from '../../index';
-import type { Token } from '../../inlineRenderer/types';
+import type { Token } from '../../inline/model/types';
+import type { TSelection, TSelectionState } from '../../selection/types';
 import type { ColorFormatType, IColorStyle } from '../../utils/colorSpan';
-import type { IBaseOptions } from '../types';
+import type { IBaseOptions, IKeyboardShortcutOptions } from '../types';
 
 import type { FormatToolIcon, IColorSection, IColorSwatch } from './config';
 import Format from '../../block/base/format';
+import { copySelectionState, createTextSelectionState, equalSelections } from '../../selection/state';
+import { SelectionType } from '../../selection/types';
 import { isKeyboardEvent } from '../../utils';
 import { parseColorStyle } from '../../utils/colorSpan';
 import { h, patch } from '../../utils/snabbdom';
 import BaseFloat from '../baseFloat';
+import { getShortcutHint } from '../shortcuts';
 import icons, { COLOR_SECTIONS } from './config';
 import './index.css';
 
@@ -72,13 +76,17 @@ export class InlineFormatToolbar extends BaseFloat {
     private _formats: Token[] = [];
 
     /** Toolbar configuration options */
-    public override options: IBaseOptions;
+    declare public options: IBaseOptions & IKeyboardShortcutOptions;
 
     /** Format tool icons configuration */
     private _icons: FormatToolIcon[] = icons;
 
     /** Container element for the format toolbar */
     private _formatContainer: HTMLDivElement = document.createElement('div');
+
+    private _dragging = false;
+
+    private _searchSelection: TSelectionState | null = null;
 
     private _colorPanelCloseTimer: number | null = null;
 
@@ -87,11 +95,10 @@ export class InlineFormatToolbar extends BaseFloat {
      * @param muya - Muya editor instance
      * @param options - Toolbar options
      */
-    constructor(muya: Muya, options = {}) {
+    constructor(muya: Muya, options: Partial<IBaseOptions> & IKeyboardShortcutOptions = {}) {
         const name = 'mu-format-picker';
         const opts = Object.assign({}, defaultOptions, options);
         super(muya, name, opts);
-        this.options = opts;
         this.container!.appendChild(this._formatContainer);
         this.floatBox!.classList.add('mu-format-picker-container');
         this.listen();
@@ -104,34 +111,33 @@ export class InlineFormatToolbar extends BaseFloat {
         const { eventCenter, domNode, editor } = this.muya;
         super.listen();
 
-        eventCenter.subscribe('muya-format-picker', ({ reference, block }) => {
-            if (reference) {
-                this._block = block;
-                this._formats = block.getFormatsInRange().formats;
-                requestAnimationFrame(() => {
-                    this.show(reference);
-                    this._render();
-                });
-            }
-            else {
+        eventCenter.subscribe('selection-change', ({ selection }) => this._syncSelection(selection));
+        eventCenter.attachDOMEvent(document, 'focusin', () => {
+            if (this._hasExternalFocus())
                 this.hide();
-            }
         });
-
-        // While open, re-sync the highlight from the selection's current
-        // formats — this is how formats applied outside the toolbar (menu /
-        // command / shortcut) light up their buttons. Single-block tool, so
-        // ignore collapsed / cross-block selections.
-        eventCenter.subscribe('selection-change', ({ formats, isCollapsed, isSelectionInSameBlock }) => {
-            if (!this.status || isCollapsed || !isSelectionInSameBlock)
-                return;
-
-            this._formats = formats;
-            this._render();
+        eventCenter.attachDOMEvent(domNode, 'mousedown', () => {
+            this._searchSelection = null;
+            this._dragging = true;
+            this.hide();
+        });
+        eventCenter.attachDOMEvent(document, 'mouseup', () => {
+            this._dragging = false;
+            requestAnimationFrame(() => {
+                if (this.container?.isConnected)
+                    this._syncSelection(this.muya.getSelection());
+            });
+        });
+        eventCenter.attachDOMEvent(domNode, 'compositionstart', () => {
+            this.hide();
         });
 
         eventCenter.attachDOMEvent(domNode, 'keydown', (event) => {
             this._handleKeydown(event, editor);
+        });
+        eventCenter.subscribe('shortcut-hints-change', () => {
+            if (this.status)
+                this._render();
         });
 
         // Leaving the toolbar starts a short close delay: the pointer crosses a
@@ -145,6 +151,41 @@ export class InlineFormatToolbar extends BaseFloat {
         });
         eventCenter.attachDOMEvent(this.container!, 'mouseenter', () => {
             this._clearColorPanelTimer();
+        });
+    }
+
+    private _hasExternalFocus(): boolean {
+        const focused = document.activeElement;
+        return focused !== null && focused !== document.body
+            && !this.muya.domNode.contains(focused) && !this.container?.contains(focused);
+    }
+
+    private _syncSelection(selection: TSelection | null) {
+        if (selection?.kind !== SelectionType.TEXT) {
+            this._searchSelection = null;
+            this.hide();
+            return;
+        }
+        if (this.muya.editor.searchModule.isUpdatingSelection)
+            this._searchSelection = copySelectionState(selection);
+        else if (!equalSelections(this._searchSelection, selection))
+            this._searchSelection = null;
+        const { anchorBlock, formats, isCollapsed, isSelectionInSameBlock, selectionCoords } = selection.context;
+        // A result selected by Find is navigation rather than a formatting gesture.
+        if (this._dragging || this.muya.editor.isComposing || this.muya.isReadOnly || this._hasExternalFocus()
+            || this._searchSelection !== null
+            || isCollapsed || !isSelectionInSameBlock
+            || !(anchorBlock instanceof Format) || !selectionCoords) {
+            this.hide();
+            return;
+        }
+        this._block = anchorBlock;
+        this._formats = [...formats];
+        const native = document.getSelection();
+        const range = native?.rangeCount ? native.getRangeAt(0).cloneRange() : null;
+        this._render();
+        this.show({
+            getBoundingClientRect: () => range?.getBoundingClientRect() ?? selectionCoords,
         });
     }
 
@@ -163,7 +204,7 @@ export class InlineFormatToolbar extends BaseFloat {
             return;
 
         const { key, shiftKey, metaKey, ctrlKey } = event;
-        const selection = editor.selection.getSelection();
+        const selection = editor.selection.getTextSelection();
         if (!selection)
             return;
 
@@ -180,7 +221,8 @@ export class InlineFormatToolbar extends BaseFloat {
         }
 
         // Handle format shortcuts
-        this._handleFormatShortcut(event, key, shiftKey, anchorBlock);
+        if (this.options.keyboardShortcuts !== false)
+            this._handleFormatShortcut(event, key, shiftKey, anchorBlock);
     }
 
     /**
@@ -272,7 +314,7 @@ export class InlineFormatToolbar extends BaseFloat {
             itemSelector,
             {
                 attrs: {
-                    title: `${i18n.t(icon.tooltip)}\n${icon.shortcut}`,
+                    title: [i18n.t(icon.tooltip), getShortcutHint(this.options, icon.type, icon.shortcut)].filter(Boolean).join('\n'),
                 },
                 on: {
                     click: event => this._selectItem(event, icon),
@@ -299,8 +341,18 @@ export class InlineFormatToolbar extends BaseFloat {
 
         // Restore selection before formatting
         selection.setSelection(
-            { offset: anchor.offset, block: anchorBlock, path: anchorPath },
-            { offset: focus.offset, block: focusBlock, path: focusPath },
+            createTextSelectionState(
+                {
+                    offset: anchor.offset,
+                    block: anchorBlock,
+                    path: anchorPath,
+                },
+                {
+                    offset: focus.offset,
+                    block: focusBlock,
+                    path: focusPath,
+                },
+            ),
         );
 
         this._block!.format(item.type);
@@ -514,8 +566,18 @@ export class InlineFormatToolbar extends BaseFloat {
             return false;
 
         selection.setSelection(
-            { offset: anchor.offset, block: anchorBlock, path: anchorPath },
-            { offset: focus.offset, block: focusBlock, path: focusPath },
+            createTextSelectionState(
+                {
+                    offset: anchor.offset,
+                    block: anchorBlock,
+                    path: anchorPath,
+                },
+                {
+                    offset: focus.offset,
+                    block: focusBlock,
+                    path: focusPath,
+                },
+            ),
         );
 
         return true;

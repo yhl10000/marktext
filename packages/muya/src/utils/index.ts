@@ -2,6 +2,7 @@ import type { Diff } from 'fast-diff';
 import type Content from '../block/base/content';
 import type { Config } from './dompurify';
 import { EVENT_KEYS } from '../config';
+import { atxHeadingPrefixLength } from '../state/headings';
 import runSanitize from './dompurify';
 
 interface IUnion {
@@ -101,10 +102,11 @@ export function union({ start: tStart, end: tEnd }: IUnion, { start: lStart, end
 }
 
 // Adapted from https://github.com/jashkenas/underscore.
+// cancel() discards pending input and lets the next call run immediately.
 export function throttle<TArgs extends unknown[], TReturn>(
     func: (...args: TArgs) => TReturn,
     wait = 50,
-): (...args: TArgs) => TReturn | undefined {
+): ((...args: TArgs) => TReturn | undefined) & { cancel: () => void } {
     let context: unknown;
     let pendingArgs: TArgs | null = null;
     let result: TReturn | undefined;
@@ -125,7 +127,7 @@ export function throttle<TArgs extends unknown[], TReturn>(
         }
     };
 
-    return function (this: unknown, ...callArgs: TArgs): TReturn | undefined {
+    const throttled = function (this: unknown, ...callArgs: TArgs): TReturn | undefined {
         const now = Date.now();
         const remaining = wait - (now - previous);
 
@@ -150,6 +152,17 @@ export function throttle<TArgs extends unknown[], TReturn>(
 
         return result;
     };
+
+    throttled.cancel = () => {
+        if (timeout)
+            clearTimeout(timeout);
+        timeout = null;
+        previous = 0;
+        context = null;
+        pendingArgs = null;
+    };
+
+    return throttled;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -384,9 +397,9 @@ export function adjustOffset<T extends Content>(offset: number, block: T, event:
         block.parent?.blockName === 'atx-heading'
         && event.key === EVENT_KEYS.ArrowDown
     ) {
-        const match = /^\s{0,3}#{1,6}(?:\s+|$)/.exec(block.text);
-        if (match)
-            return match[0].length;
+        const prefixLength = atxHeadingPrefixLength(block.text);
+        if (prefixLength)
+            return prefixLength;
     }
 
     return offset;

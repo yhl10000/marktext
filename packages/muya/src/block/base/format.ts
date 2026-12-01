@@ -3,12 +3,13 @@ import type {
     CodeEmojiMathToken,
     TextToken,
     Token,
-} from '../../inlineRenderer/types';
+} from '../../inline/model/types';
 import type { IContentCursor, IRenderCursor } from '../../selection/types';
 import type { IBulletListState, IListItemState, IOrderListState, IParagraphState, ITaskListState } from '../../state/types';
 import type { Nullable } from '../../types';
 import type { ColorFormatType, IColorStyle } from '../../utils/colorSpan';
 import type { IImageInfo } from '../../utils/image';
+import type { IListMarker } from '../../utils/listMarker';
 import type AtxHeading from '../commonMark/atxHeading';
 import type BulletList from '../commonMark/bulletList';
 import type OrderList from '../commonMark/orderList';
@@ -25,13 +26,18 @@ import {
     PARAGRAPH_STATE,
     THEMATIC_BREAK_STATE,
 } from '../../config';
-import { generator, tokenizer } from '../../inlineRenderer/lexer';
+import { tokenEvents } from '../../inline/model/traversal';
+import { parseInline } from '../../inline/parser/lexer';
+import { generator, SourceGenerationMode } from '../../inline/serialization';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
+import { contentPath } from '../../selection/state';
+import { SelectionType } from '../../selection/types';
 import { isListItemState } from '../../state/types';
 import { conflict, escapeHTML, firstGraphemeLength, isHTMLElement, isKeyboardEvent, isMouseEvent, lastGraphemeLength } from '../../utils';
 import { COLOR_SPAN_CLOSE_TAG, colorPropertyOf, colorSpanOpenTag, isColorStyleEmpty, parseColorStyle } from '../../utils/colorSpan';
-import { correctImageSrc, encodeImageSrc, getImageInfo } from '../../utils/image';
+import { correctImageSrc, getImageInfo, imageToMarkdown, isImageToken } from '../../utils/image';
+import { minSpacesAfterMarker, parseListMarker, toListDelimiter } from '../../utils/listMarker';
 import logger from '../../utils/logger';
 
 interface IOffset {
@@ -60,6 +66,30 @@ const INLINE_UPDATE_FRAGMENTS = [
 ];
 
 const INLINE_UPDATE_REG = new RegExp(INLINE_UPDATE_FRAGMENTS.join('|'), 'i');
+
+// Fancy-list markers (`a.`, `IV)`, `(1)`, `#.`); the decimal `1.` and `1)`
+// ones are in INLINE_UPDATE_FRAGMENTS.
+const FANCY_LIST_PREFIX_REG = /^ {0,3}(\((?:[A-Z\d]+|#)\)|(?:[A-Z]+|#)[.)])( {1,4})/i;
+
+interface IFancyListPrefix {
+    marker: IListMarker;
+    text: string;
+}
+
+// A fancy marker opens a list only on a paragraph's first line, as pandoc
+// needs a blank line before a list, and with the spaces pandoc requires so
+// `B. Russell` stays text. A nested list has to start at one.
+function matchFancyListPrefix(text: string, nested: boolean): IFancyListPrefix | null {
+    const match = FANCY_LIST_PREFIX_REG.exec(text);
+    const marker = match && parseListMarker(match[1]);
+    if (!match || !marker)
+        return null;
+    const itemText = text.slice(match[0].length);
+    if (match[2].length < minSpacesAfterMarker(marker, itemText) || (nested && marker.value !== 1))
+        return null;
+
+    return { marker, text: itemText };
+}
 
 function stripHardBreakMarker(line: string): string {
     const trimmed = line.replace(/[ \t]+$/, '');
@@ -210,10 +240,13 @@ function clearFormat(token: Token, cursor: IContentCursor) {
         case 'inline_diff': {
             const { parent, range } = token;
             const index = parent.indexOf(token);
+            const content = token.type === 'inline_code'
+                ? token.raw.slice(token.marker.length, -token.marker.length)
+                : token.content;
             const newToken: TextToken = {
                 type: 'text',
-                raw: token.content,
-                content: token.content,
+                raw: content,
+                content,
                 parent,
                 range, // the range is wrong, but it will not be used.
             };
@@ -269,10 +302,10 @@ function collectColorSpans(
     tokens: Token[],
     rangeStart: number,
     rangeEnd: number,
-    out: IColorSpan[] = [],
 ): IColorSpan[] {
-    for (const token of tokens) {
-        if (token.range.end <= rangeStart || token.range.start >= rangeEnd)
+    const out: IColorSpan[] = [];
+    for (const { token, exiting } of tokenEvents(tokens, token => token.range.end > rangeStart && token.range.start < rangeEnd)) {
+        if (exiting || token.range.end <= rangeStart || token.range.start >= rangeEnd)
             continue;
 
         if (token.type === 'html_tag' && token.tag.toLowerCase() === 'span') {
@@ -287,9 +320,6 @@ function collectColorSpans(
                 });
             }
         }
-
-        if ('children' in token && Array.isArray(token.children))
-            collectColorSpans(token.children, rangeStart, rangeEnd, out);
     }
 
     return out;
@@ -308,43 +338,34 @@ class Format extends Content {
         type: Token['type'],
         includeEnd = false,
     ): Nullable<Token> {
-        const tokens = tokenizer(text, {
-            hasBeginRules: false,
+        const tokens = parseInline(text, {
+            profile: 'inline',
             options: this.muya.options,
         });
 
-        let result = null;
-
-        const travel = (tokens: Token[]) => {
-            for (const token of tokens) {
-                if (token.range.start > offset)
-                    break;
-
-                if (
-                    token.type === type
-                    && offset > token.range.start
-                    && (offset < token.range.end || (includeEnd && offset === token.range.end))
-                ) {
-                    result = token;
-                    break;
-                }
-                else if ('children' in token && Array.isArray(token.children)) {
-                    travel(token.children);
-                }
+        for (const { token, exiting } of tokenEvents(tokens, token => token.range.start <= offset && offset <= token.range.end)) {
+            if (exiting)
+                continue;
+            if (token.range.start > offset)
+                break;
+            if (
+                token.type === type
+                && offset > token.range.start
+                && (offset < token.range.end || (includeEnd && offset === token.range.end))
+            ) {
+                return token;
             }
-        };
+        }
 
-        travel(tokens);
-
-        return result;
+        return null;
     }
 
     private _checkNotSameToken(oldText: string, text: string) {
         const { options } = this.muya;
-        const oldTokens = tokenizer(oldText, {
+        const oldTokens = parseInline(oldText, {
             options,
         });
-        const tokens = tokenizer(text, {
+        const tokens = parseInline(text, {
             options,
         });
 
@@ -376,17 +397,20 @@ class Format extends Content {
         return false;
     }
 
-    checkNeedRender(cursor: IRenderCursor = { anchor: this.selection.anchor ?? undefined, focus: this.selection.focus ?? undefined }) {
-        const { labels } = this.inlineRenderer;
+    checkNeedRender(cursor: IRenderCursor = {
+        anchor: this.selection.anchor ?? undefined,
+        focus: this.selection.focus ?? undefined,
+    }) {
+        const { labels } = this.inlineEngine;
         const { text } = this;
-        const { start: cStart, end: cEnd, anchor, focus } = cursor;
-        const anchorOffset = cStart ? cStart.offset : anchor?.offset;
-        const focusOffset = cEnd ? cEnd.offset : focus?.offset;
-        if (anchorOffset == null || focusOffset == null)
+        const anchor = cursor.start ?? cursor.anchor;
+        const focus = cursor.end ?? cursor.focus;
+        if (!anchor || !focus)
             return false;
-        const NO_NEED_TOKEN_REG = /text|hard_line_break|soft_line_break/;
+        const offsets = [anchor.offset, focus.offset];
+        const NO_NEED_TOKEN_REG = /text|soft_line_break/;
 
-        for (const token of tokenizer(text, {
+        for (const token of parseInline(text, {
             labels,
             options: this.muya.options,
         })) {
@@ -394,20 +418,9 @@ class Format extends Content {
                 continue;
 
             const { start, end } = token.range;
-            const textLen = text.length;
-
-            if (
-                conflict(
-                    [Math.max(0, start - 1), Math.min(textLen, end + 1)],
-                    [anchorOffset, anchorOffset],
-                )
-                || conflict(
-                    [Math.max(0, start - 1), Math.min(textLen, end + 1)],
-                    [focusOffset, focusOffset],
-                )
-            ) {
+            const range: [number, number] = [Math.max(0, start - 1), Math.min(text.length, end + 1)];
+            if (offsets.some(offset => conflict(range, [offset, offset])))
                 return true;
-            }
         }
 
         return false;
@@ -448,18 +461,7 @@ class Format extends Content {
         const oldText = this.text;
         let imageText = '';
         if (type === 'image') {
-            imageText = '![';
-            if (alt)
-                imageText += alt;
-
-            imageText += '](';
-            if (src)
-                imageText += encodeImageSrc(src);
-
-            if (title)
-                imageText += ` "${title}"`;
-
-            imageText += ')';
+            imageText = imageToMarkdown({ alt, src, title });
         }
         else if (type === 'html_tag') {
             const { attrs } = token;
@@ -484,7 +486,7 @@ class Format extends Content {
     }
 
     updateImage(
-        { imageId, token }: IImageInfo,
+        { token }: IImageInfo,
         attrName: string,
         attrValue: string,
     ) {
@@ -510,17 +512,15 @@ class Format extends Content {
 
         this.update();
 
-        const selector = `#${imageId.includes('_') ? imageId : `${imageId}_${token.range.start}`
-        } img`;
-        // Scope the lookup to this block: identical-src images share a DOM id,
-        // so a document-wide query would re-click the first occurrence. Within a
-        // single block the `_${range.start}` suffix is unique.
-        const image: Nullable<HTMLElement>
-            = this.domNode?.querySelector<HTMLElement>(selector)
-                ?? document.querySelector<HTMLElement>(selector);
-
-        if (image)
-            image.click();
+        this.selection.setSelection({
+            kind: SelectionType.IMAGE,
+            path: contentPath(this),
+            range: {
+                start,
+                end: start + imageText.length,
+            },
+            raw: imageText,
+        });
     }
 
     // Unlink keeps the visible anchor text rather than substituting the URL.
@@ -537,13 +537,8 @@ class Format extends Content {
     deleteImage({ token }: IImageInfo) {
         const oldText = this.text;
         const { start, end } = token.range;
-        const { eventCenter } = this.muya;
-
         this.text = oldText.substring(0, start) + oldText.substring(end);
         this.setCursor(start, start, true);
-
-        eventCenter.emit('muya-transformer', { reference: null });
-        eventCenter.emit('muya-image-toolbar', { reference: null });
     }
 
     override clickHandler(event: Event): void {
@@ -583,24 +578,12 @@ class Format extends Content {
                 block: this,
             });
 
-            const needRender
-                = this.selection.anchorBlock === this
-                    ? this.checkNeedRender(cursor) || this.checkNeedRender()
-                    : this.checkNeedRender(cursor);
-
+            const needRender = this.checkNeedRender(cursor)
+                || (this.selection.anchorBlock === this && this.checkNeedRender());
             if (needRender)
                 this.update(cursor);
 
             this.setCursor(currentCursor.anchor.offset, currentCursor.focus.offset);
-
-            if (cursor.start.offset !== cursor.end.offset) {
-                const reference = getCursorReference();
-
-                this.muya.eventCenter.emit('muya-format-picker', {
-                    reference,
-                    block: this,
-                });
-            }
         });
     }
 
@@ -611,25 +594,25 @@ class Format extends Content {
         const {
             anchor: oldAnchor,
             focus: oldFocus,
-            isSelectionInSameBlock,
         } = this.selection;
-
-        if (!isSelectionInSameBlock)
+        const currentCursor = this.getCursor();
+        if (!currentCursor)
             return;
 
-        const { anchor, focus } = this.getCursor()!;
+        const { anchor, focus } = currentCursor;
+        const cursor = {
+            anchor,
+            focus,
+            block: this,
+        };
+        const needUpdate = this.checkNeedRender(cursor)
+            || (this.selection.anchorBlock === this && this.checkNeedRender());
 
         if (
             anchor.offset !== oldAnchor?.offset
             || focus.offset !== oldFocus?.offset
+            || needUpdate
         ) {
-            // Also check the previously committed selection (no-arg default):
-            // a held arrow fires one keyup on release, so the caret can leap
-            // clear of a token in a single step and leave its markers stuck
-            // revealed. Mirrors the guard in `clickHandler`.
-            const needUpdate = this.checkNeedRender({ anchor, focus }) || this.checkNeedRender();
-            const cursor = { anchor, focus, block: this };
-
             if (needUpdate)
                 this.update(cursor);
 
@@ -645,15 +628,6 @@ class Format extends Content {
         if (!editEmoji) {
             this.muya.eventCenter.emit('muya-emoji-picker', {
                 emojiText: '',
-            });
-        }
-
-        if (anchor.offset !== focus.offset) {
-            const reference = getCursorReference();
-
-            this.muya.eventCenter.emit('muya-format-picker', {
-                reference,
-                block: this,
             });
         }
     }
@@ -774,6 +748,7 @@ class Format extends Content {
             indentedCodeBlock,
             thematicBreak,
         ] = text.match(INLINE_UPDATE_REG) || [];
+        const fancyList = this._fancyListPrefix();
 
         switch (true) {
             case !!thematicBreak
@@ -787,6 +762,10 @@ class Format extends Content {
 
             case !!orderList:
                 this._convertToList();
+                break;
+
+            case !!fancyList:
+                this._convertToFancyList(fancyList!);
                 break;
 
             case !!taskList:
@@ -890,7 +869,7 @@ class Format extends Content {
     }
 
     private _convertToList() {
-        const { text, parent, muya, hasSelection } = this;
+        const { text, parent, muya } = this;
         const { preferLooseListItem } = muya.options;
         // The marker must start a line: the pre-group captures whole lines up to
         // (and including) the newline before the marker, so a `*` inside e.g.
@@ -930,7 +909,7 @@ class Format extends Content {
                     name: 'order-list',
                     meta: {
                         loose: preferLooseListItem,
-                        delimiter: matches![2].slice(-1),
+                        delimiter: toListDelimiter(matches![2].slice(-1)),
                         start: Number(matches![2].slice(0, -1)),
                     },
                     children,
@@ -944,6 +923,33 @@ class Format extends Content {
                     children,
                 };
 
+        this._replaceParagraphWithList(listState);
+    }
+
+    private _fancyListPrefix(): IFancyListPrefix | null {
+        const { parent } = this;
+        if (!this.muya.options.fancyLists || parent?.blockName !== 'paragraph')
+            return null;
+        const item = parent.parent?.blockName;
+
+        return matchFancyListPrefix(this.text, item === 'list-item' || item === 'task-list-item');
+    }
+
+    private _convertToFancyList({ marker: { value, style, delimiter }, text }: IFancyListPrefix) {
+        this._replaceParagraphWithList({
+            name: 'order-list',
+            meta: {
+                loose: this.muya.options.preferLooseListItem,
+                start: value,
+                delimiter,
+                ...(style === 'decimal' ? {} : { style }),
+            },
+            children: [{ name: 'list-item', children: [{ name: 'paragraph', text }] }],
+        });
+    }
+
+    private _replaceParagraphWithList(listState: IOrderListState | IBulletListState) {
+        const { parent, muya, hasSelection } = this;
         const list = ScrollPage.loadBlock(listState.name).create(muya, listState);
         parent!.replaceWith(list);
 
@@ -960,7 +966,6 @@ class Format extends Content {
     // The item becomes a task item; an ordered list keeps its numbering.
     private _convertToTaskList() {
         const { text, parent, muya, hasSelection } = this;
-        const { preferLooseListItem } = muya.options;
         const listItem = parent!.parent!;
         const list = listItem?.parent as BulletList | OrderList;
         const matches = text.match(/^\[([x ])\] {1,4}([\s\S]*)$/i);
@@ -975,16 +980,18 @@ class Format extends Content {
         }
 
         const offset = list.offset(listItem);
+        const { loose } = list.meta;
         const ordered = list.blockName === 'order-list';
         const meta: ITaskListState['meta'] = ordered
             ? {
                     ordered: true,
-                    loose: preferLooseListItem,
+                    loose,
                     start: (list.meta as IOrderListState['meta']).start + offset,
                     delimiter: (list.meta as IOrderListState['meta']).delimiter,
+                    ...('style' in list.meta ? { style: list.meta.style } : {}),
                 }
             : {
-                    loose: preferLooseListItem,
+                    loose,
                     marker: (list.meta as IBulletListState['meta']).marker,
                 };
         const listState: ITaskListState = {
@@ -1037,7 +1044,7 @@ class Format extends Content {
                     const path = list.path;
                     path.pop();
                     path.push('meta', 'start');
-                    list.jsonState.replaceOperation(
+                    list.transactions.replaceOperation(
                         path,
                         oldStart,
                         listMeta.start,
@@ -1056,16 +1063,17 @@ class Format extends Content {
                     ? {
                             name: 'order-list',
                             meta: {
-                                loose: preferLooseListItem,
+                                loose,
                                 start: (list.meta as IOrderListState['meta']).start + offset + 1,
                                 delimiter: (list.meta as IOrderListState['meta']).delimiter,
+                                ...('style' in list.meta ? { style: list.meta.style } : {}),
                             },
                             children: [],
                         }
                     : {
                             name: 'bullet-list',
                             meta: {
-                                loose: preferLooseListItem,
+                                loose,
                                 marker: (list.meta as IBulletListState['meta']).marker,
                             },
                             children: [],
@@ -1189,22 +1197,27 @@ class Format extends Content {
         const setextLines = [];
         const postParagraphLines = [];
         let setextLineHasPushed = false;
+        let underline = setextHeading;
 
         for (const l of lines) {
-            if (/^ {0,3}(?:={3,}|-{3,})(?= +|$)/.test(l) && !setextLineHasPushed)
+            if (/^ {0,3}(?:={3,}|-{3,})(?= +|$)/.test(l) && !setextLineHasPushed) {
                 setextLineHasPushed = true;
-            else if (!setextLineHasPushed)
+                underline = l;
+            }
+            else if (!setextLineHasPushed) {
                 setextLines.push(l);
-            else
+            }
+            else {
                 postParagraphLines.push(l);
+            }
         }
 
         const newNodeState = {
             name: 'setext-heading',
             meta: {
                 level,
-                underline: setextHeading,
             },
+            syntax: { underline },
             text: setextLines.join('\n'),
         };
 
@@ -1265,6 +1278,7 @@ class Format extends Content {
             quoteParagraphState = {
                 name: 'setext-heading',
                 meta: (this.parent as SetextHeading).meta,
+                syntax: (this.parent as SetextHeading).syntax,
                 text: quoteLines.join('\n'),
             };
         }
@@ -1409,11 +1423,11 @@ class Format extends Content {
 
         // fix: #897 in marktext repo
         const { text } = this;
-        const { footnote, superSubScript, texMathDollars, texMathGfm, texMathSingleBackslash, texMathDoubleBackslash, highlightSyntax, inlineDiff } = this.muya.options;
-        const { labels } = this.inlineRenderer;
-        const tokens = tokenizer(text, {
+        const { footnote, cjkEmphasis, superSubScript, texMathDollars, texMathGfm, texMathSingleBackslash, texMathDoubleBackslash, highlightSyntax, inlineDiff } = this.muya.options;
+        const { labels } = this.inlineEngine;
+        const tokens = parseInline(text, {
             labels,
-            options: { footnote, superSubScript, texMathDollars, texMathGfm, texMathSingleBackslash, texMathDoubleBackslash, highlightSyntax, inlineDiff },
+            options: { footnote, cjkEmphasis, superSubScript, texMathDollars, texMathGfm, texMathSingleBackslash, texMathDoubleBackslash, highlightSyntax, inlineDiff },
         });
         // The caret offset is unreliable when it is parked on a
         // `contenteditable=false` inline image; resolve the real offset from the
@@ -1469,10 +1483,7 @@ class Format extends Content {
             // An inline image followed by other content: the caret lands on the
             // next node at the image's end offset. Select the whole image so the
             // next Backspace deletes it as a unit (matching muyajs interaction).
-            const isImageToken
-                = token.type === 'image'
-                    || (token.type === 'html_tag' && token.tag === 'img');
-            if (token.range.end === offset && isImageToken)
+            if (token.range.end === offset && isImageToken(token))
                 return { needRender: false, imageToken: token, referenceImageToken: null, offsetDelta: 0 };
 
             // A reference image (`![alt][ref]`) is editable marked text, so it has
@@ -1647,15 +1658,19 @@ class Format extends Content {
     }
 
     override enterHandler(event: KeyboardEvent): void {
+        const { text } = this;
+        const { start, end } = this.getCursor()!;
+        this.splitToParagraph(event, text.substring(0, start.offset), text.substring(end.offset));
+    }
+
+    protected splitToParagraph(event: KeyboardEvent, head: string, tail: string): void {
         event.preventDefault();
         this.muya.editor.history.markInputBoundary('insertParagraph', '\n');
-        const { text: oldText, muya, parent } = this;
-        const { start, end } = this.getCursor()!;
-        this.text = oldText.substring(0, start.offset);
-        const textOfNewNode = oldText.substring(end.offset);
+        const { muya, parent } = this;
+        this.text = head;
         const newParagraphState = {
             name: 'paragraph',
-            text: textOfNewNode,
+            text: tail,
         };
 
         const newNode = ScrollPage.loadBlock(newParagraphState.name).create(
@@ -1679,36 +1694,33 @@ class Format extends Content {
         const { text } = this;
         const formats = [];
         const neighbors = [];
-        const tokens = tokenizer(text, {
+        const tokens = parseInline(text, {
             options: this.muya.options,
         });
 
-        (function iterator(tks) {
-            for (const token of tks) {
-                if (
-                    checkTokenIsInlineFormat(token)
-                    && start.offset >= token.range.start
-                    && end.offset <= token.range.end
-                ) {
-                    formats.push(token);
-                }
-
-                if (
-                    checkTokenIsInlineFormat(token)
-                    && ((start.offset >= token.range.start
-                        && start.offset <= token.range.end)
-                    || (end.offset >= token.range.start
-                        && end.offset <= token.range.end)
-                    || (start.offset <= token.range.start
-                        && token.range.end <= end.offset))
-                ) {
-                    neighbors.push(token);
-                }
-
-                if ('children' in token && Array.isArray(token.children))
-                    iterator(token.children);
+        for (const { token, exiting } of tokenEvents(tokens)) {
+            if (exiting)
+                continue;
+            if (
+                checkTokenIsInlineFormat(token)
+                && start.offset >= token.range.start
+                && end.offset <= token.range.end
+            ) {
+                formats.push(token);
             }
-        })(tokens);
+
+            if (
+                checkTokenIsInlineFormat(token)
+                && ((start.offset >= token.range.start
+                    && start.offset <= token.range.end)
+                || (end.offset >= token.range.start
+                    && end.offset <= token.range.end)
+                || (start.offset <= token.range.start
+                    && token.range.end <= end.offset))
+            ) {
+                neighbors.push(token);
+            }
+        }
 
         return { formats, tokens, neighbors };
     }
@@ -1746,7 +1758,7 @@ class Format extends Content {
             start.offset += start.delta;
             end.offset += end.delta;
 
-            this.text = generator(tokens, true);
+            this.text = generator(tokens, SourceGenerationMode.RebuildWrappers);
         }
         else if (currentFormats.length) {
             for (const token of currentFormats)
@@ -1754,7 +1766,7 @@ class Format extends Content {
 
             start.offset += start.delta;
             end.offset += end.delta;
-            this.text = generator(tokens, true);
+            this.text = generator(tokens, SourceGenerationMode.RebuildWrappers);
         }
         else {
             if (currentNeighbors.length) {
@@ -1764,7 +1776,7 @@ class Format extends Content {
 
             start.offset += start.delta;
             end.offset += end.delta;
-            this.text = generator(tokens, true);
+            this.text = generator(tokens, SourceGenerationMode.RebuildWrappers);
 
             // Whitespace wrapped inside emphasis markers is invalid CommonMark
             // (`**foo **` is not right-flanking, so it renders literally), so
@@ -1830,7 +1842,7 @@ class Format extends Content {
 
         const property = colorPropertyOf(type);
         const text = this.text;
-        const tokens = tokenizer(text, { options: this.muya.options });
+        const tokens = parseInline(text, { options: this.muya.options });
         const spans = collectColorSpans(tokens, start, end).sort(
             (a, b) => a.openStart - b.openStart,
         );

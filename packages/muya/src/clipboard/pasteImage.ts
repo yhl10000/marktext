@@ -3,9 +3,8 @@ import type Format from '../block/base/format';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import { CLASS_NAMES } from '../config';
-import { SelectionType } from '../selection/types';
 import { getUniqueId } from '../utils';
-import { encodeImageSrc, getImageInfo } from '../utils/image';
+import { getImageInfo, imageToMarkdown } from '../utils/image';
 import { readFileAsDataURL, resolveClipboardImagePath } from '../utils/paste';
 
 // Replace the current range with image Markdown and return the inserted text.
@@ -17,8 +16,7 @@ function insertImageText(anchorBlock: Content, src: string, alt = ''): string {
 
     const { start, end } = cursor;
     const { text: content } = anchorBlock;
-    const escapedSrc = encodeImageSrc(src);
-    const imageText = `![${alt}](${escapedSrc})`;
+    const imageText = imageToMarkdown({ alt, src });
 
     anchorBlock.text
         = content.substring(0, start.offset)
@@ -41,8 +39,7 @@ function replacePlaceholderImage(
     if (index === -1)
         return;
 
-    const escapedSrc = encodeImageSrc(src);
-    const imageText = `![](${escapedSrc})`;
+    const imageText = imageToMarkdown({ src });
 
     anchorBlock.text
         = anchorBlock.text.substring(0, index)
@@ -55,7 +52,7 @@ function replacePlaceholderImage(
 
 // Apply the host's imageAction preference to a file path or data URL.
 // Show a loading placeholder while the hook resolves; insert directly when no hook exists.
-async function insertImageSrc(
+export async function insertImageSrc(
     clipboard: Clipboard,
     anchorBlock: Content,
     src: string,
@@ -86,10 +83,10 @@ async function insertImageSrc(
 // Resolve a pasted image to an `src`: a clipboard FILE path (via the
 // `clipboardFilePath` hook) first, then an in-memory bitmap File read as a
 // base64 `data:` URL. Returns null when the clipboard carries no image.
-async function resolveImageSrc(
+export async function resolveImageSrc(
     clipboard: Clipboard,
     imageFile: Nullable<File>,
-): Promise<Nullable<string>> {
+): Promise<string | null> {
     const imagePath = await resolveClipboardImagePath(
         clipboard.muya.options.clipboardFilePath,
     );
@@ -112,31 +109,12 @@ export async function pasteImageSrc(
         return;
 
     const anchorBlock
-        = clipboard.selection.getSelection()?.anchor.block
+        = clipboard.selection.getTextSelection()?.anchor.block
             ?? clipboard.muya.editor.activeContentBlock;
     if (!anchorBlock)
         return;
 
     await insertImageSrc(clipboard, anchorBlock, src);
-}
-
-/**
- * Insert a pasted image when the clipboard carries one. An image consumes the
- * paste even if its target disappeared while resolving it; only a clipboard
- * without an image falls through to text/HTML paste.
- */
-export async function tryPasteImage(
-    clipboard: Clipboard,
-    anchorBlock: Content,
-    imageFile: Nullable<File>,
-): Promise<boolean> {
-    const src = await resolveImageSrc(clipboard, imageFile);
-    if (src == null)
-        return false;
-
-    await insertImageSrc(clipboard, anchorBlock, src);
-
-    return true;
 }
 
 // Replace [start, end) directly: a DOM selection clamps across atomic images
@@ -147,8 +125,7 @@ function spliceImageText(
     src: string,
     alt = '',
 ): string {
-    const escapedSrc = encodeImageSrc(src);
-    const imageText = `![${alt}](${escapedSrc})`;
+    const imageText = imageToMarkdown({ alt, src });
 
     block.text
         = block.text.substring(0, range.start)
@@ -178,57 +155,19 @@ function findImageWrapper(block: Format, startOffset: number): Nullable<HTMLElem
     return wrapper;
 }
 
-// Position controls only after loading gives the image a measurable box.
-function positionImageControls(clipboard: Clipboard, block: Format, wrapper: HTMLElement): void {
-    const imageContainer = wrapper.querySelector(`.${CLASS_NAMES.MU_IMAGE_CONTAINER}`);
-    if (imageContainer == null)
-        return;
-
-    const imageInfo = getImageInfo(wrapper);
-    const rect = imageContainer.getBoundingClientRect();
-    const reference = {
-        getBoundingClientRect: () => rect,
-        width: wrapper.offsetWidth,
-        height: wrapper.offsetHeight,
-    };
-    const { eventCenter } = clipboard.muya;
-    eventCenter.emit('muya-image-toolbar', { block, reference, imageInfo });
-    eventCenter.emit('muya-transformer', { block, reference: imageContainer, imageInfo });
-}
-
-// Select immediately, but defer control positioning until the image has loaded.
-// Image loading does not emit positioning events itself.
 function reselectImageAt(clipboard: Clipboard, block: Format, startOffset: number): void {
     const wrapper = findImageWrapper(block, startOffset);
     if (wrapper == null)
         return;
-
-    clipboard.muya.editor.selection.selectImage(
-        Object.assign({}, getImageInfo(wrapper), { block }),
-    );
+    clipboard.selection.selectImage({
+        ...getImageInfo(wrapper),
+        block,
+    });
     block.update();
-
-    if (typeof requestAnimationFrame !== 'function')
-        return;
-
-    let attempts = 60;
-    const positionWhenLoaded = (): void => {
-        if (clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(block))
-            return;
-        const current = findImageWrapper(block, startOffset);
-        if (current?.querySelector('img')) {
-            positionImageControls(clipboard, block, current);
-
-            return;
-        }
-        if (--attempts > 0)
-            requestAnimationFrame(positionWhenLoaded);
-    };
-    requestAnimationFrame(positionWhenLoaded);
 }
 
 // Apply imageAction to the replacement and leave it selected so controls follow it.
-async function replaceImageAt(
+export async function replaceImageAt(
     clipboard: Clipboard,
     block: Format,
     range: { start: number; end: number },
@@ -255,30 +194,4 @@ async function replaceImageAt(
 
     replacePlaceholderImage(block, placeholderText, finalSrc);
     reselectImageAt(clipboard, block, range.start);
-}
-
-// Return true when an image paste was handled, even if its target became invalid
-// while resolving, so the paste cannot be redirected to a different selection.
-export async function tryReplaceSelectedImage(
-    clipboard: Clipboard,
-    imageFile: Nullable<File>,
-): Promise<boolean> {
-    const selectedImage = clipboard.selection.image;
-    if (selectedImage == null)
-        return false;
-
-    const original = selectedImage.block.text.slice(selectedImage.token.range.start, selectedImage.token.range.end);
-    const src = await resolveImageSrc(clipboard, imageFile);
-    if (clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(selectedImage.block)
-        || selectedImage.block.text.slice(selectedImage.token.range.start, selectedImage.token.range.end) !== original) {
-        return true;
-    }
-    if (src == null)
-        return false;
-
-    const { block, token } = selectedImage;
-    clipboard.selection.activate(SelectionType.TEXT);
-    await replaceImageAt(clipboard, block, token.range, src);
-
-    return true;
 }

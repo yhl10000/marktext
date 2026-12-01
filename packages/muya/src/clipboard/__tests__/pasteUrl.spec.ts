@@ -3,9 +3,10 @@
 import type Content from '../../block/base/content';
 import type { Muya } from '../../muya';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tokenizer } from '../../inline/lexer';
 import { Muya as MuyaClass } from '../../muya';
-import { SelectionCaretType, SelectionDirection } from '../../selection/types';
-import { tryPasteUrl } from '../pasteUrl';
+import { SelectionDirection } from '../../selection/types';
+import { getUrlPaste } from '../pasteUrl';
 import { PasteType } from '../types';
 
 vi.mock('../../utils/prism/index', () => ({
@@ -63,13 +64,13 @@ function contentBlocks(muya: Muya): Content[] {
 
 function stubSelection(muya: Muya, block: Content, start: number, end: number) {
     const path = block.path;
-    muya.editor.selection.getSelection = () => ({
+    muya.editor.selection.getTextSelection = () => ({
         anchor: { offset: start, block, path },
         focus: { offset: end, block, path },
         isCollapsed: start === end,
         isSelectionInSameBlock: true,
         direction: start <= end ? SelectionDirection.FORWARD : SelectionDirection.BACKWARD,
-        type: SelectionCaretType.RANGE,
+
     });
 }
 
@@ -125,6 +126,13 @@ describe('paste URL over selected text (#2029)', () => {
         expect(muya.getMarkdown()).toBe('foo [bar](https://home.com) foo\n');
     });
 
+    it('preserves literal entity text in a URL pasted over selected text', async () => {
+        const muya = bootMuya('bar\n');
+        const url = 'https://example.com/?x=1&copy;';
+        const markdown = await paste(muya, contentBlocks(muya)[0], 0, 3, url);
+        expect(tokenizer(markdown)[0]).toMatchObject({ type: 'link', href: url });
+    });
+
     it('escapes parentheses in URL destinations', async () => {
         const muya = bootMuya('bar\n');
         expect(await paste(muya, contentBlocks(muya)[0], 0, 3, 'https://home.com/a(b)'))
@@ -146,7 +154,7 @@ describe('paste URL over selected text (#2029)', () => {
         const muya = bootMuya(`${source}\n`);
         const block = contentBlocks(muya).find(block => block.blockName !== 'language-input')!;
         stubSelection(muya, block, start, end);
-        expect(tryPasteUrl(muya.editor.clipboard, block, url, PasteType.NORMAL)).toBe(false);
+        expect(getUrlPaste(muya.editor.clipboard, block, url, PasteType.NORMAL)).toBeNull();
     });
 
     it('creates a link inside one table cell', async () => {
@@ -159,7 +167,7 @@ describe('paste URL over selected text (#2029)', () => {
         const muya = bootMuya('[bar][ref]\n\n[ref]: https://old.com\n');
         const block = contentBlocks(muya)[0];
         stubSelection(muya, block, 1, 4);
-        expect(tryPasteUrl(muya.editor.clipboard, block, 'https://home.com', PasteType.NORMAL)).toBe(false);
+        expect(getUrlPaste(muya.editor.clipboard, block, 'https://home.com', PasteType.NORMAL)).toBeNull();
     });
 
     it('does not handle a table rectangle or cross-block selection', () => {
@@ -167,11 +175,14 @@ describe('paste URL over selected text (#2029)', () => {
         const block = contentBlocks(muya)[0];
         stubSelection(muya, block, 4, 7);
         vi.spyOn(muya.editor.selection.table, 'hasSelection', 'get').mockReturnValue(true);
-        expect(tryPasteUrl(muya.editor.clipboard, block, 'https://home.com', PasteType.NORMAL)).toBe(false);
+        expect(getUrlPaste(muya.editor.clipboard, block, 'https://home.com', PasteType.NORMAL)).toBeNull();
         vi.restoreAllMocks();
-        const selection = muya.editor.selection.getSelection()!;
-        muya.editor.selection.getSelection = () => ({ ...selection, isSelectionInSameBlock: false });
-        expect(tryPasteUrl(muya.editor.clipboard, block, 'https://home.com', PasteType.NORMAL)).toBe(false);
+        const selection = muya.editor.selection.getTextSelection()!;
+        muya.editor.selection.getTextSelection = () => ({
+            ...selection,
+            isSelectionInSameBlock: false,
+        });
+        expect(getUrlPaste(muya.editor.clipboard, block, 'https://home.com', PasteType.NORMAL)).toBeNull();
     });
 
     it('plain-text paste still replaces the selection', async () => {

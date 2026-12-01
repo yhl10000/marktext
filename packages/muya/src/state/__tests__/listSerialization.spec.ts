@@ -114,34 +114,34 @@ function bulletParent(nested: IBulletListState): TState[] {
 }
 
 describe('stateToMarkdown — nested empty list items', () => {
-    it('uses an alternate nested marker instead of making a tight list loose', () => {
+    it('separates an empty nested list from the preceding paragraph', () => {
         const nested = bulletList('-', [emptyListItem(), emptyListItem()]);
         const out = serializeState(bulletParent(nested));
-        expect(out).toBe('- a\n  * \n  * \n');
+        expect(out).toBe('- a\n\n  - \n  - \n');
         expect(nested.meta.marker).toBe('-');
 
         const reparsed = parseMarkdown(out);
         const outer = reparsed[0] as IBulletListState;
         expect(outer.name).toBe('bullet-list');
-        expect(outer.meta.loose).toBe(false);
+        expect(outer.meta.loose).toBe(true);
         expect(outer.children[0].children[0]).toEqual({ name: 'paragraph', text: 'a' });
         const reparsedNested = firstNestedBulletList(outer);
-        expect(reparsedNested.meta.marker).toBe('*');
+        expect(reparsedNested.meta.marker).toBe('-');
         expect(reparsedNested.children).toHaveLength(2);
         expect(serializeState(reparsed)).toBe(out);
     });
 
-    it('uses the same safe marker under ordered and task-list parents', () => {
+    it('separates empty nested lists under ordered and task-list parents', () => {
         const orderedStates: TState[] = [{
             name: 'order-list',
             meta: { start: 1, loose: false, delimiter: '.' },
             children: [listItem([paragraph('a'), bulletList('-', [emptyListItem(), emptyListItem()])])],
         }];
         const orderedOut = serializeState(orderedStates);
-        expect(orderedOut).toBe('1. a\n   * \n   * \n');
+        expect(orderedOut).toBe('1. a\n\n   - \n   - \n');
         const ordered = parseMarkdown(orderedOut)[0] as IOrderListState;
         expect(ordered.name).toBe('order-list');
-        expect(ordered.meta.loose).toBe(false);
+        expect(ordered.meta.loose).toBe(true);
         expect(firstNestedBulletList(ordered).children).toHaveLength(2);
 
         const taskStates: TState[] = [{
@@ -150,10 +150,10 @@ describe('stateToMarkdown — nested empty list items', () => {
             children: [taskListItem([paragraph('a'), bulletList('-', [emptyListItem(), emptyListItem()])])],
         }];
         const taskOut = serializeState(taskStates);
-        expect(taskOut).toBe('- [ ] a\n  * \n  * \n');
+        expect(taskOut).toBe('- [ ] a\n\n  - \n  - \n');
         const task = parseMarkdown(taskOut)[0] as ITaskListState;
         expect(task.name).toBe('task-list');
-        expect(task.meta.loose).toBe(false);
+        expect(task.meta.loose).toBe(true);
         expect(firstNestedBulletList(task).children).toHaveLength(2);
     });
 
@@ -162,7 +162,7 @@ describe('stateToMarkdown — nested empty list items', () => {
             emptyListItem(),
             listItem([paragraph('b')]),
         ])));
-        expect(out).toBe('- a\n  * \n  * b\n');
+        expect(out).toBe('- a\n\n  - \n  - b\n');
         const outer = parseMarkdown(out)[0] as IBulletListState;
         const nested = firstNestedBulletList(outer);
         expect(nested.children).toHaveLength(2);
@@ -210,7 +210,7 @@ describe('stateToMarkdown — nested empty list items', () => {
 // `listIndentation = 1|2|3|4` option once the bug was fixed. The new muya's
 // stateToMarkdown.ts already implements the split between "subsequent
 // paragraph indent" (marker width) and "nested list indent" (configurable),
-// so this round-trips the same fixtures end-to-end.
+// Nested ordered lists start at 1 so they can interrupt the preceding paragraph.
 describe('stateToMarkdown — list indentation round-trip (marktext 02841ffd)', () => {
     it('indent by 1 space — round-trips marktext fixture', () => {
         const md = `start
@@ -234,9 +234,9 @@ sep
       1. foo
    3. foo
 3. foo
-   20. foo
-       141. foo
-            1. foo
+   1. foo
+      1. foo
+         1. foo
 `;
         expect(roundTrip(md, 1)).toBe(md);
     });
@@ -263,9 +263,9 @@ sep
         1. foo
     3. foo
 3. foo
-    20. foo
-         141. foo
-               1. foo
+    1. foo
+        1. foo
+            1. foo
 `;
         expect(roundTrip(md, 2)).toBe(md);
     });
@@ -292,9 +292,9 @@ sep
           1. foo
      3. foo
 3. foo
-     20. foo
-           141. foo
-                  1. foo
+     1. foo
+          1. foo
+               1. foo
 `;
         expect(roundTrip(md, 3)).toBe(md);
     });
@@ -403,9 +403,9 @@ sep
             1. foo
       3. foo
 3. foo
-      20. foo
-             141. foo
-                     1. foo
+      1. foo
+            1. foo
+                  1. foo
 `;
         expect(roundTrip(md, 4)).toBe(md);
     });
@@ -435,57 +435,15 @@ sep
         1. foo
     3. foo
 3. foo
-    20. foo
-        99. foo
+    1. foo
+        1. foo
             1. foo
 `;
         expect(roundTrip(md, 'dfm')).toBe(md);
     });
 
-    // Characterization test, NOT a spec for desired behavior.
-    //
-    // The desktop preferences UI offers a `'tab'` option for list indentation
-    // (prefComponents/markdown/config.ts), but neither this engine nor the
-    // legacy muyajs engine ever implemented it. stateToMarkdown's constructor
-    // only branches on `'dfm'` and `typeof === 'number'`; any other value
-    // (including `'tab'`) falls through to the `else` and yields a 1-space
-    // indent (_listIndentationCount = 1). The TODO in stateToMarkdown.ts
-    // (mirrored verbatim from muyajs/lib/utils/exportMarkdown.js) records why:
-    // the serializer builds every indent out of spaces, and the author left
-    // mixing real tabs with those space-based indents (blockquote prefixes,
-    // subsequent-paragraph alignment) as "work for another day".
-    //
-    // This test pins that degraded-to-1-space behavior so it can't change
-    // silently. If `'tab'` ever gets a real implementation, this assertion
-    // SHOULD fail — replace it with the proper tab-indent fixture then.
-    it('treats the unimplemented \'tab\' option as a 1-space indent', () => {
-        const md = `start
-
-- foo
-- foo
-  - foo
-  - foo
-    - foo
-    - foo
-      - foo
-  - foo
-- foo
-
-sep
-
-1. foo
-2. foo
-   1. foo
-   2. foo
-      1. foo
-   3. foo
-3. foo
-   20. foo
-       141. foo
-            1. foo
-`;
-        expect(roundTrip(md, 'tab')).toBe(md);
-        expect(roundTrip(md, 'tab')).toBe(roundTrip(md, 1));
+    it('serializes the tab option using real tab characters', () => {
+        expect(roundTrip('- a\n  - b\n    - c\n', 'tab')).toBe('- a\n\t- b\n\t\t- c\n');
     });
 });
 
@@ -666,6 +624,129 @@ Text after numbered list.
             ],
         }];
         expect(serialize(states)).toBe('5) one\n6) two\n');
+    });
+});
+
+// CommonMark: "a list is loose if any of its constituent list items directly
+// contain two block-level elements with a blank line between them". A tight
+// item therefore keeps its children together, but only where the next block can
+// start on its own — a second paragraph, for one, would be absorbed by the
+// first, so that pair still gets the blank line (and the list reopens loose).
+describe('stateToMarkdown — blocks inside a tight list item', () => {
+    const tightItemWithFence = '- Run the tests:\n  ```sh\n  pnpm test\n  ```\n- Done\n';
+
+    it('keeps a fenced code block in a tight item byte-identical', () => {
+        expect(roundTrip(tightItemWithFence)).toBe(tightItemWithFence);
+    });
+
+    it('reopens the item\'s list tight', () => {
+        const list = parseMarkdown(roundTrip(tightItemWithFence))[0] as IBulletListState;
+        expect(list.meta.loose).toBe(false);
+        expect(list.children[0].children.map(child => child.name))
+            .toEqual(['paragraph', 'code-block']);
+    });
+
+    it('keeps a paragraph that follows a fenced code block inside the item', () => {
+        const md = '- a\n  ```\n  x\n  ```\n  tail\n- b\n';
+        expect(roundTrip(md)).toBe(md);
+    });
+
+    it('keeps the tightness of an ordered item that holds a code block', () => {
+        const md = '1. Run the tests:\n   ```sh\n   pnpm test\n   ```\n2. Done\n';
+        expect(roundTrip(md)).toBe(md);
+    });
+
+    it('lets the blocks that interrupt a paragraph follow one without a blank line', () => {
+        for (const md of [
+            '- Intro\n  ## Sub\n- Next\n',
+            '- Intro\n  > quoted\n- Next\n',
+            '- Intro\n  ***\n- Next\n',
+            '- Intro\n  ___\n- Next\n',
+        ]) {
+            expect(roundTrip(md)).toBe(md);
+            const list = parseMarkdown(roundTrip(md))[0] as IBulletListState;
+            expect(list.meta.loose).toBe(false);
+        }
+    });
+
+    it('keeps the block that follows a heading, math block or diagram inside the item', () => {
+        for (const md of [
+            '- ## Heading\n  body\n- b\n',
+            '- Head\n  ===\n  body\n- b\n',
+            '- $$\n  x\n  $$\n  body\n- b\n',
+            '- ```mermaid\n  graph TD; A-->B\n  ```\n  body\n- b\n',
+        ])
+            expect(roundTrip(md)).toBe(md);
+    });
+
+    it('keeps a dash-only thematic break separated', () => {
+        // A run of dashes is read as a setext underline for the paragraph above
+        // it, so unlike `***` and `___` it keeps the blank line.
+        const states: IBulletListState[] = [{
+            name: 'bullet-list',
+            meta: { marker: '-', loose: false },
+            children: [
+                listItem([paragraph('a'), { name: 'thematic-break', text: '---' }]),
+                listItem([paragraph('b')]),
+            ],
+        }];
+        expect(serializeState(states)).toBe('- a\n\n  ---\n- b\n');
+    });
+
+    it('keeps an indented code block separated from the paragraph above it', () => {
+        // An indented code block cannot interrupt a paragraph.
+        const states: IBulletListState[] = [{
+            name: 'bullet-list',
+            meta: { marker: '-', loose: false },
+            children: [
+                listItem([
+                    paragraph('a'),
+                    { name: 'code-block', meta: { type: 'indented', lang: '' }, text: 'x' },
+                ]),
+                listItem([paragraph('b')]),
+            ],
+        }];
+        expect(serializeState(states)).toBe('- a\n\n      x\n- b\n');
+    });
+
+    it('keeps a github alert separated from the block above it', () => {
+        // The marker is only recognised on the first line of a blank-line
+        // delimited block, so an alert always takes the separator.
+        const states: IBulletListState[] = [{
+            name: 'bullet-list',
+            meta: { marker: '-', loose: false },
+            children: [
+                listItem([
+                    paragraph('a'),
+                    { name: 'github-alert', meta: { type: 'NOTE' }, children: [paragraph('x')] },
+                ]),
+                listItem([paragraph('b')]),
+            ],
+        }];
+        expect(serializeState(states)).toContain('- a\n\n  > [!NOTE]\n  > x');
+    });
+
+    it('still separates two paragraphs, which cannot both stay in a tight item', () => {
+        // The editor can produce this state (#5297). Joining the paragraphs
+        // would merge them, so the blank line stays and the list reopens loose.
+        const states: IBulletListState[] = [{
+            name: 'bullet-list',
+            meta: { marker: '-', loose: false },
+            children: [
+                listItem([paragraph('a'), paragraph('b')]),
+                listItem([paragraph('c')]),
+            ],
+        }];
+        expect(serializeState(states)).toBe('- a\n\n  b\n- c\n');
+        const reparsed = parseMarkdown(serializeState(states))[0] as IBulletListState;
+        expect(reparsed.children[0].children).toEqual([paragraph('a'), paragraph('b')]);
+        expect(reparsed.meta.loose).toBe(true);
+    });
+
+    it('leaves the blocks of a loose item separated', () => {
+        const out = roundTrip('- a\n\n  ```\n  x\n  ```\n- b\n');
+        expect(out).toContain('- a\n\n  ```');
+        expect((parseMarkdown(out)[0] as IBulletListState).meta.loose).toBe(true);
     });
 });
 

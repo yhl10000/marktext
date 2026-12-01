@@ -3,12 +3,8 @@
     "counter": {
       "words": "Слова",
       "characters": "Символы",
-      "charactersNoSpaces": "Символы (без пробелов)",
       "charactersWithSpaces": "Символы (с пробелами)",
-      "paragraphs": "Абзацы",
-      "allCharacters": "Все символы",
-      "document": "Документ",
-      "documentSelection": "Документ / Выделение"
+      "paragraphs": "Абзацы"
     },
     "file": {
       "file": "Файл",
@@ -17,6 +13,7 @@
       "openFile": "Открыть файл...",
       "openFolder": "Открыть папку...",
       "openRecent": "Недавние",
+      "openRecentMore": "Поиск в недавних...",
       "clearRecentlyUsed": "Очистить недавние",
       "save": "Сохранить",
       "saveAs": "Сохранить как...",
@@ -32,7 +29,8 @@
       "closeTab": "Закрыть вкладку",
       "closeWindow": "Закрыть окно",
       "quit": "Выход",
-      "preferences": "Настройки"
+      "preferences": "Настройки",
+      "addFolder": "Добавить папку…"
     },
     "edit": {
       "edit": "Правка",
@@ -102,13 +100,11 @@
       "followUs": "Подписаться на нас",
       "support": "Поддержать MarkText",
       "license": "Лицензия",
-      "about": "О программе",
-      "checkUpdates": "Проверить обновления"
+      "about": "О программе"
     },
     "marktext": {
       "title": "MarkText",
       "about": "О MarkText",
-      "checkUpdates": "Проверить обновления...",
       "preferences": "Настройки",
       "services": "Службы",
       "hide": "Скрыть MarkText",
@@ -237,12 +233,14 @@
   "sideBar": {
     "search": {
       "backToFiles": "Вернуться к файлам",
-      "searchInFolder": "Поиск в папке...",
       "noFolderOpen": "Папка не открыта",
       "noResultsFound": "Ничего не найдено.",
       "cancel": "Отмена",
-      "openFolder": "Открыть папку",
-      "showMoreMatches": "Показать ещё"
+      "openFolder": "Добавить папку…",
+      "showMoreMatches": "Показать ещё",
+      "searchInFolders": "Найти в папке",
+      "partialSearch": "Не удалось выполнить поиск в некоторых папках.",
+      "noSearchableFolders": "Нет доступных папок для поиска."
     },
     "tree": {
       "openedFiles": "Открытые файлы",
@@ -250,12 +248,21 @@
       "closeAll": "Закрыть всё",
       "emptyProject": "Пустой проект",
       "createFile": "Создать файл",
-      "openFolder": "Открыть папку"
+      "openFolder": "Открыть папку",
+      "removeFolder": "Убрать с боковой панели",
+      "retryFolder": "Повторить",
+      "loadingFolder": "Загрузка папки…",
+      "unavailableFolder": "Папка недоступна",
+      "folderAlreadyAdded": "Эта папка уже добавлена.",
+      "fileOutsideFolders": "Этот файл не находится в добавленной папке.",
+      "sessionSaveFailed": "Не удалось сохранить сеанс",
+      "resizeOpenedFiles": "Изменить размер списка открытых файлов"
     },
     "toc": {
       "expand": "Развернуть оглавление",
       "collapse": "Свернуть оглавление",
       "empty": "Нет заголовков",
+      "resize": "Изменить ширину оглавления",
       "title": "Оглавление",
       "expandAll": "Развернуть всё",
       "collapseAll": "Свернуть всё"
@@ -264,6 +271,21 @@
       "files": "Файлы",
       "search": "Поиск",
       "settings": "Настройки"
+    },
+    "move": {
+      "title": "Перемещение файла или папки",
+      "confirm": "Переместить",
+      "question": "Переместить \"{name}\"?",
+      "detail": "Откуда: {source}\nКуда: {destination}\n\nФайл будет фактически перемещён. Это может затронуть относительные ссылки и пути к изображениям.",
+      "directoryContents": "Папка будет перемещена вместе со всем содержимым.",
+      "completed": "Перемещение выполнено.",
+      "invalidTarget": "Выберите другую папку в пределах того же открытого корневого каталога. Связанные пути и перемещение папки в саму себя не поддерживаются.",
+      "crossDevice": "Перемещение между томами здесь не поддерживается. Используйте системный файловый менеджер.",
+      "conflict": "В месте назначения уже есть элемент с таким именем. Переименуйте его и повторите попытку.",
+      "missing": "Источник или место назначения больше не существует. Обновите папку и повторите попытку.",
+      "permission": "Не удалось переместить элемент. Проверьте права доступа к папке и не используется ли он другим приложением.",
+      "openElsewhere": "Перед перемещением закройте этот файл и все документы из этой папки в других окнах MarkText.",
+      "destinationOpen": "Документ по пути назначения уже открыт. Закройте его и повторите попытку."
     }
   },
   "titleBar": {
@@ -286,8 +308,16 @@
     "placeholders": {
       "selectOption": "Выберите вариант",
       "searchFileToOpen": "Поиск файла для открытия",
-      "selectLanguage": "Выберите язык"
-    }
+      "selectLanguage": "Выберите язык",
+      "searchRecentFilesAndFolders": "Поиск недавних файлов и папок"
+    },
+    "recentlyOpened": "недавние",
+    "fileResults": "результаты по файлам",
+    "folders": "папки",
+    "files": "файлы",
+    "removeFromRecent": "Удалить из недавних",
+    "noResults": "Нет совпадающих результатов",
+    "noRecentFiles": "Нет недавних файлов или папок"
   },
   "exportSettings": {
     "autoNumberingHeadings": "Автонумерация заголовков",
@@ -377,101 +407,16 @@
     "title": "Настройки",
     "learnMore": "Подробнее: {name}",
     "search": {
-      "placeholder": "Поиск настроек...",
-      "categories": {
-        "general": "Общие",
-        "editor": "Редактор",
-        "markdown": "Markdown",
-        "theme": "Тема",
-        "image": "Изображения",
-        "view": "Вид",
-        "searcher": "Поиск",
-        "watcher": "Наблюдение",
-        "spelling": "Орфография",
-        "custom css": "Пользовательский CSS"
-      },
-      "items": {
-        "autoSave": "Автоматически сохранять редактируемое содержимое",
-        "autoSaveDelay": "Время в мс после изменения, через которое файл сохраняется",
-        "titleBarStyle": "Стиль заголовка окна (только Windows и Linux)",
-        "openFilesInNewWindow": "Открывать файлы в новом окне",
-        "openFilesInPreviewMode": "Открывать файлы боковой панели во вкладках предпросмотра",
-        "openFolderInNewWindow": "Открывать папку через меню в новом окне",
-        "zoom": "Уровень масштаба. От 0.5 до 2.0 включительно",
-        "hideScrollbar": "Скрывать полосы прокрутки",
-        "wordWrapInToc": "Включать перенос слов в оглавлении",
-        "fileSortBy": "Сортировать файлы в открытой папке по времени создания, изменения и имени",
-        "startUpAction": "Действие после запуска MarkText: открыть последнее содержимое, указанную папку или пустую страницу",
-        "restoreLayoutState": "Восстанавливать предыдущее состояние редактора при запуске",
-        "defaultDirectoryToOpen": "Папка по умолчанию, открываемая при запуске, если startUp=folder",
-        "language": "Язык интерфейса MarkText",
-        "editorFontFamily": "Семейство шрифтов редактора",
-        "fontSize": "Размер шрифта в пикселях",
-        "lineHeight": "Высота строки",
-        "wrapCodeBlocks": "Переносить текст внутри блоков кода",
-        "editorLineWidth": "Максимальная ширина области редактора. Допускается пустая строка или суффиксы ch (символы), px (пиксели) или % (проценты)",
-        "codeFontSize": "Размер шрифта в блоке кода, диапазон 12 ~ 18",
-        "codeFontFamily": "Шрифт кода. Применяется к встроенному коду и блокам кода.",
-        "codeBlockLineNumbers": "Показывать номера строк",
-        "sourceCodeLineNumbers": "Показывать номера строк в режиме исходного кода",
-        "trimUnnecessaryCodeBlockEmptyLines": "Обрезать пустые строки в начале и конце блока кода",
-        "autoPairBracket": "Автоматически закрывать скобки при редактировании",
-        "autoPairMarkdownSyntax": "Автодополнение синтаксиса markdown",
-        "autoPairQuote": "Автоматическое закрытие кавычек",
-        "endOfLine": "Символ перевода строки в конце каждой строки. Значение по умолчанию — default, выбирает системный перевод строки",
-        "defaultEncoding": "Кодировка файлов по умолчанию",
-        "autoGuessEncoding": "Пытаться автоматически определить кодировку файла при открытии",
-        "trimTrailingNewline": "Опция обрезки завершающего перевода строки",
-        "textDirection": "Направление письма",
-        "hideQuickInsertHint": "Скрывать подсказку быстрого создания абзацев",
-        "hideLinkPopup": "Скрывать всплывающее окно ссылки при наведении курсора на ссылку",
-        "autoCheck": "Автоматически отмечать связанные задачи",
-        "preferLooseListItem": "Предпочитаемый тип списка",
-        "bulletListMarker": "Маркер маркированного списка",
-        "orderListDelimiter": "Разделитель нумерованного списка",
-        "preferHeadingStyle": "Предпочитаемый стиль заголовков в MarkText",
-        "tabSize": "Заменять табуляцию на x пробелов",
-        "listIndentation": "Выберите отступ списка",
-        "frontmatterType": "Тип front matter",
-        "superSubScript": "Включить расширения markdown pandoc: верхний и нижний индекс",
-        "footnote": "Включить расширение markdown pandoc: сноски",
-        "texMathDollars": "Включить расширение markdown pandoc tex_math_dollars",
-        "texMathGfm": "Включить расширение markdown pandoc tex_math_gfm",
-        "texMathSingleBackslash": "Включить расширение markdown pandoc tex_math_single_backslash",
-        "texMathDoubleBackslash": "Включить расширение markdown pandoc tex_math_double_backslash",
-        "highlightSyntax": "Включить нестандартный синтаксис выделения ==текст==",
-        "inlineDiff": "Включить нестандартный синтаксис встроенного diff {+ … +} / [- … -]",
-        "multilineBlockquote": "Включить нестандартный синтаксис многострочной цитаты >>> … >>>",
-        "githubAlerts": "Оповещения GitHub",
-        "isHtmlEnabled": "Включить рендеринг HTML",
-        "softNewlineAsSpace": "Считать мягкие переносы строк пробелами",
-        "sequenceTheme": "Тема диаграмм последовательностей",
-        "plantumlServer": "URL сервера PlantUML",
-        "theme": "Выберите тему, используемую в MarkText",
-        "followSystemTheme": "Следовать системной теме",
-        "lightModeTheme": "Тема для светлого режима системы",
-        "darkModeTheme": "Тема для тёмного режима системы",
-        "spellcheckerEnabled": "Включена ли проверка орфографии",
-        "spellcheckerNoUnderline": "Не подчёркивать орфографические ошибки",
-        "spellcheckerLanguage": "Язык проверки орфографии",
-        "imageInsertAction": "Поведение по умолчанию после вставки изображения из локальной папки",
-        "imagePreferRelativeDirectory": "Предпочитать относительную папку изображений",
-        "imageRelativeDirectoryBase": "Куда копируются относительные изображения",
-        "imageRelativeDirectoryName": "Имя относительной папки изображений",
-        "autoNormalizeLineEndings": "Автоматически нормализовать концы строк при открытии файлов. Если отключено, файлы открываются как есть.",
-        "fileSortOrder": "Порядок сортировки файлов в открытых папках: по возрастанию или убыванию.",
-        "openedFilesInSidebar": "Показывать открытые файлы на боковой панели.",
-        "showPandocConvert": "Показывать меню конвертации Pandoc. Требуется установленный Pandoc."
-      }
+      "placeholder": "Поиск настроек..."
     },
     "categories": {
       "general": "Общие",
-      "editor": "Редактор",
+      "appearance": "Внешний вид",
+      "editor": "Редактирование",
+      "files": "Файлы и сохранение",
       "markdown": "Markdown",
-      "spelling": "Орфография",
-      "theme": "Тема",
-      "image": "Изображения",
-      "keybindings": "Горячие клавиши"
+      "images": "Изображения и экспорт",
+      "keybindings": "Сочетания клавиш"
     },
     "general": {
       "title": "Общие",
@@ -491,36 +436,50 @@
         "hideScrollbars": "Скрыть полосы прокрутки",
         "openFilesInNewWindow": "Открывать файлы в новом окне",
         "openFoldersInNewWindow": "Открывать папки в новом окне",
-        "zoom": "Масштаб"
+        "zoom": "Масштаб",
+        "openFilesInNewWindowNote": "Если включено, файлы открываются в новом окне. Если выключено, они открываются во вкладках текущего окна.",
+        "openFoldersInNewWindowNote": "Если включено, папки открываются в новом окне. Если выключено, они заменяют папку в текущем окне."
       },
       "startup": {
-        "title": "Параметры запуска",
-        "layoutOptions": "Параметры макета",
-        "startupFilesFolders": "Файлы/папки при запуске",
-        "restorePreviousState": "Восстановить предыдущее состояние редактора",
-        "openBlankState": "Открыть пустое состояние",
-        "openDefaultDirectory": "Открыть папку по умолчанию",
-        "openLastFolder": "Восстановить открытую папку",
-        "restoreAll": "Восстановить все открытые файлы и папки",
+        "title": "Запуск и восстановление",
+        "openDefaultDirectory": "Открыть выбранную папку",
+        "openLastFolder": "Открыть последнюю рабочую область",
+        "restoreAll": "Восстановить все окна",
         "selectFolder": "Выбрать папку",
-        "openBlankPage": "Открыть пустую страницу"
+        "openBlankPage": "Новый пустой документ",
+        "action": "При запуске",
+        "restoreLastWindow": "Восстановить последнее активное окно",
+        "restoreLayoutState": "Восстановить расположение окон",
+        "restoreLayoutStateNote": "При перезапуске восстанавливать размер, положение окна и расположение элементов, например боковой панели.",
+        "restoreEditors": "Восстановить открытые файлы",
+        "restoreEditorsNote": "При перезапуске заново открывать предыдущие вкладки файлов.",
+        "restoreViewState": "Восстановить позиции чтения и выделения",
+        "restoreViewStateNote": "При восстановлении файла возвращаться к прежней позиции чтения и выделению.",
+        "failure": "Не удалось сохранить настройки. Продолжают действовать предыдущие настройки."
       },
       "pandoc": {
         "title": "Конвертация Pandoc",
-        "description": "Показывать меню конвертации Pandoc",
-        "detailedDescription": "Требуется установленный Pandoc",
+        "description": "Включить преобразование Pandoc",
+        "detailedDescription": "Показывает команды преобразования в меню. Требуется установленный Pandoc.",
         "found": "Найден: {path}",
-        "notFound": "Не найден",
-        "recheck": "Проверить снова"
+        "notFound": "Не найден"
       },
       "sidebar": {
-        "title": "Боковая панель",
+        "title": "Боковая панель и оглавление",
         "wrapTextInToc": "Переносить текст в оглавлении",
+        "tocPosition": "Расположение оглавления",
+        "tocLeft": "Слева",
+        "tocRight": "Справа",
         "showOpenedFiles": "Показывать открытые файлы",
         "autoReveal": "Показывать активный файл на боковой панели",
         "openFilesInPreviewMode": "Открывать файлы боковой панели во вкладках предпросмотра. Редактирование или двойной щелчок сохраняют вкладку.",
-        "excludePatterns": "Исключающие шаблоны",
-        "excludePatternsNotes": "Исключающие шаблоны (примечания)",
+        "excludePatterns": "Правила исключения из дерева файлов",
+        "excludePatternsNotes": "Пути, соответствующие любому правилу glob, исключаются из дерева файлов. Нажмите Enter, чтобы добавить правило, и ×, чтобы удалить его; запятые внутри правила сохраняются. Откройте папку заново, чтобы полностью применить изменения.",
+        "removePattern": "Удалить",
+        "newPattern": "Новое правило исключения",
+        "patternExample": "Например: **/drafts/** или *.tmp",
+        "patternSaveError": "Не удалось сохранить правила исключения. Сохранённые правила остались без изменений. Повторите попытку.",
+        "patternHelp": "Синтаксис шаблонов glob",
         "fileSortBy": {
           "title": "Сортировка файлов по",
           "creationTime": "Времени создания",
@@ -535,24 +494,25 @@
           "newestFirst": "Сначала новые"
         }
       },
-      "misc": {
-        "title": "Разное",
-        "language": {
-          "title": "Язык",
-          "english": "English",
-          "chinese": "简体中文",
-          "traditionalChinese": "繁體中文",
-          "spanish": "Español",
-          "french": "Français",
-          "german": "Deutsch",
-          "japanese": "日本語",
-          "korean": "한국어",
-          "dutch": "Nederlands",
-          "portuguese": "Português",
-          "turkish": "Türkçe",
-          "russian": "Русский"
-        }
-      }
+      "language": {
+        "title": "Язык",
+        "english": "English",
+        "chinese": "简体中文",
+        "traditionalChinese": "繁體中文",
+        "spanish": "Español",
+        "french": "Français",
+        "german": "Deutsch",
+        "japanese": "日本語",
+        "korean": "한국어",
+        "dutch": "Nederlands",
+        "portuguese": "Português",
+        "turkish": "Türkçe",
+        "russian": "Русский",
+        "italian": "Italiano",
+        "polish": "Polski",
+        "label": "Язык интерфейса"
+      },
+      "openingMode": "Режим открытия"
     },
     "editor": {
       "title": "Редактор",
@@ -561,7 +521,7 @@
         "fontSize": "Размер шрифта",
         "lineHeight": "Высота строки",
         "fontFamily": "Семейство шрифтов",
-        "maxWidth": "Макс. ширина",
+        "maxWidth": "Максимальная ширина содержимого редактора",
         "maxWidthNotes": "Максимальная ширина содержимого редактора. Введите число с суффиксом px, ch (символы) или %, например 800px, 80ch или 60%. Оставьте пустым для ширины по умолчанию.",
         "maxWidthInvalid": "Введите число с суффиксом px, ch или %, например 800px.",
         "codeFontFamily": "Шрифт кода",
@@ -569,20 +529,21 @@
       },
       "codeBlock": {
         "title": "Блок кода",
-        "fontSize": "Размер шрифта",
+        "fontSize": "Размер шрифта блоков кода",
         "showLineNumbers": "Показывать номера строк",
         "removeEmptyLines": "Удалять пустые строки"
       },
       "writingBehavior": {
-        "title": "Поведение при вводе",
+        "title": "Настройки написания",
         "autoCloseBrackets": "Автоматически закрывать скобки",
-        "autoCompleteMarkdown": "Автодополнение markdown",
+        "autoCompleteMarkdown": "Дополнять парные маркеры Markdown",
         "autoCloseQuotes": "Автоматически закрывать кавычки"
       },
       "fileRepresentation": {
         "title": "Представление файла",
-        "tabWidth": "Ширина табуляции",
-        "lineSeparator": "Разделитель строк",
+        "tabWidth": "Ввод клавишей Tab",
+        "tabInputNotes": "Выберите пробелы или настоящий символ табуляции. Существующие табуляции используют позиции табуляции через каждые четыре столбца. В списках и таблицах Tab меняет уровень вложенности или переходит между ячейками.",
+        "lineSeparator": "Окончание строки по умолчанию",
         "defaultEncoding": "Кодировка по умолчанию",
         "autoDetectEncoding": "Автоопределение кодировки",
         "trailingNewlines": {
@@ -607,7 +568,7 @@
         },
         "hideQuickInsertHint": "Скрыть подсказку быстрой вставки",
         "hideLinkPopup": "Скрыть всплывающее окно ссылки",
-        "autoCheck": "Автопроверка",
+        "autoCheck": "Связать отметки родительских и дочерних задач",
         "autoNormalizeLineEndings": "Автонормализация концов строк в LF при открытии",
         "wrapCodeBlocks": "Переносить блоки кода",
         "sourceCodeLineNumbers": "Показывать номера строк в режиме исходного кода"
@@ -623,7 +584,7 @@
       "folderSetting": {
         "title": "Настройки папки",
         "globalFolder": "Глобальная папка изображений",
-        "open": "Открыть",
+        "open": "Выбрать папку…",
         "showInFolder": "Показать в папке",
         "preferRelative": "Предпочитать относительную папку",
         "relativeCopyLocation": "Копировать изображение относительно",
@@ -634,22 +595,19 @@
       },
       "uploader": {
         "title": "Загрузчик изображений",
-        "currentUploader": "Текущий загрузчик: {name}",
-        "picgoNotInstalled": "PicGo не установлен",
-        "picgoInstalled": "PicGo установлен",
-        "picgoDetectionFailed": "Не удалось определить PicGo",
+        "picgoNotInstalled": "PicGo-Core не установлен",
+        "picgoInstalled": "PicGo-Core установлен",
+        "picgoDetectionFailed": "Не удалось определить PicGo-Core",
         "debugInfo": "Отладочная информация",
         "npmInstallCommand": "npm install picgo -g",
         "yarnInstallCommand": "yarn global add picgo",
         "pnpmInstallCommand": "pnpm add -g picgo",
         "chooseInstallMethod": "Выберите способ установки:",
-        "retestPicgo": "Проверить снова",
         "lastDetectionTime": "Время последней проверки",
-        "picgoDetection": "Проверка PicGo",
         "usageGuide": {
-          "title": "Краткое руководство по PicGo",
+          "title": "Краткое руководство по PicGo-Core",
           "step1": "Настроить загрузчик",
-          "step1Description": "Используйте следующую команду для настройки загрузчика PicGo:",
+          "step1Description": "Используйте следующую команду для настройки загрузчика PicGo-Core:",
           "step2": "Загрузить изображения",
           "step2Description": "Используйте следующую команду для загрузки изображений:",
           "step3": "Просмотреть конфигурацию",
@@ -657,19 +615,15 @@
           "documentation": "Открыть полную документацию"
         },
         "lastSuccessTime": "Время последнего успеха",
-        "neverDetected": "Никогда не обнаружено",
-        "neverSuccessful": "Никогда не успешно",
         "scriptDescription": "Описание скрипта",
         "scriptLocation": "Расположение скрипта",
-        "save": "Сохранить",
-        "saveConfig": "Сохранить конфигурацию",
-        "scriptConfigSaved": "Конфигурация скрипта сохранена",
         "services": {
-          "picgo": "PicGo",
+          "picgo": "PicGo-Core",
           "cliScript": "CLI-скрипт"
         },
         "pleaseInstall": "Пожалуйста, установите",
-        "scriptPath": "Путь к скрипту"
+        "scriptPath": "Путь к скрипту",
+        "invalidScript": "Укажите путь к существующему исполняемому скрипту."
       },
       "defaultBehavior": "Поведение по умолчанию после вставки или перетаскивания изображения в MarkText"
     },
@@ -679,11 +633,11 @@
         "title": "Расширения",
         "superSubScript": "Верхний/нижний индекс",
         "footnote": "Сноска",
-        "footnoteNotes": "Примечания к сноскам",
         "texMathDollars": "TeX-формулы с $ и $$",
         "texMathGfm": "GitHub TeX-формулы ($`…`$ и ```math)",
         "texMathSingleBackslash": "TeX-формулы с одинарным обратным слешем",
         "texMathDoubleBackslash": "TeX-формулы с двойным обратным слешем",
+        "fancyLists": "Списки с буквами и римскими цифрами",
         "highlightSyntax": "Выделение (==текст==)",
         "inlineDiff": "Встроенный diff ({+ … +})",
         "multilineBlockquote": "Многострочная цитата (>>>)",
@@ -701,6 +655,12 @@
           "handDrawn": "Нарисованная от руки",
           "simple": "Простая"
         },
+        "mermaidLightTheme": {
+          "title": "Тема Mermaid для светлых тем MarkText"
+        },
+        "mermaidDarkTheme": {
+          "title": "Тема Mermaid для тёмных тем MarkText"
+        },
         "plantumlServer": {
           "title": "URL сервера PlantUML"
         }
@@ -714,6 +674,8 @@
         "title": "Разное"
       },
       "compatibility": {
+        "cjkEmphasis": "Совместимость выделения CJK",
+        "cjkEmphasisNote": "Смягчает правила границ выделения для китайского, японского и корейского текста и поддерживает жирные подписи, оканчивающиеся на ：. Это расширение синтаксиса CommonMark.",
         "enableHtml": "Включить поддержку HTML",
         "softNewlineAsSpace": "Считать мягкие переносы строк пробелами",
         "title": "Совместимость"
@@ -736,42 +698,46 @@
     },
     "theme": {
       "title": "Тема",
-      "followSystemTheme": "Следовать системной теме",
-      "followSystemNote": "Следование системной теме блокирует список тем ниже. Отключите это, чтобы свободно менять тему.",
-      "modeThemes": "Выбор темы",
+      "followSystemTheme": "Следовать оформлению системы",
+      "followSystemNote": "Ниже можно выбрать отдельные темы для тёмного и светлого режимов.",
       "lightModeTheme": "Тема светлого режима",
       "darkModeTheme": "Тема тёмного режима",
       "customCss": "Пользовательский CSS",
-      "importCustomThemes": "Импорт пользовательских тем",
-      "importTheme": "Импортировать тему",
-      "openFolder": "Открыть папку",
-      "openThemesFolder": "Открыть папку тем"
+      "chooseTheme": "Выбрать тему",
+      "chooseFor": "Выбрать {name}",
+      "searchThemes": "Поиск тем",
+      "filterLabel": "Тип темы",
+      "filter": {
+        "all": "Все",
+        "light": "Светлые",
+        "dark": "Тёмные"
+      },
+      "noResults": "Подходящих тем нет."
     },
     "keybindings": {
       "title": "Горячие клавиши",
-      "description": "Настройте сочетания клавиш",
-      "save": "Сохранить",
+      "description": "Чтобы изменить сочетание клавиш, выберите его, затем нажмите новое сочетание",
       "restoreDefaults": "Восстановить значения по умолчанию",
       "debugOptions": "Параметры отладки",
       "dumpKeyboardInfo": "Выгрузить информацию о клавиатуре",
       "failedToSave": "Не удалось сохранить горячие клавиши",
-      "keyInputDialog": {
-        "instructions": "Нажмите сочетание клавиш, которое хотите назначить",
-        "invalidKeybinding": "Недопустимое сочетание клавиш",
-        "placeholder": "Нажмите клавиши..."
-      },
-      "online": "В сети",
+      "online": "Документация по сочетаниям клавиш",
       "saveError": "Ошибка при сохранении горячих клавиш",
       "shortcutInUse": "Сочетание уже используется",
-      "shortcutInUseMessage": "Это сочетание уже назначено на {accelerator}",
-      "table": {
-        "description": "Описание",
-        "edit": "Изменить",
-        "keyCombination": "Сочетание клавиш",
-        "options": "Параметры",
-        "reset": "Сбросить",
-        "unbind": "Отвязать"
+      "shortcutInUseMessage": "{accelerator} уже назначено команде {commands}.",
+      "windowAndNavigation": "Окна и навигация",
+      "loadError": "Не удалось загрузить сочетания клавиш.",
+      "reload": "Загрузить заново",
+      "viewConflict": "Показать {name}",
+      "editShortcut": "Изменить сочетание клавиш для {name}",
+      "unbound": "Не назначено",
+      "recorder": {
+        "placeholder": "Нажмите сочетание клавиш",
+        "invalidKeybinding": "Недопустимое сочетание клавиш"
       }
+    },
+    "fontStack": {
+      "noMatches": "Подходящие шрифты не найдены"
     },
     "selectFont": "Выбрать шрифт",
     "spellchecker": {
@@ -789,6 +755,16 @@
       "enableSpellChecking": "Включить проверку орфографии",
       "hideMarksForErrors": "Скрывать пометки орфографических ошибок",
       "title": "Проверка орфографии"
+    },
+    "explanations": {
+      "taskCascade": "Отметка родительской задачи обновляет подзадачи; изменение подзадач обновляет родительскую задачу.",
+      "markdownPairs": "При вводе дополняет парные маркеры Markdown: звёздочки, подчёркивания и обратные кавычки.",
+      "lineEndings": "Для новых файлов и смешанных или неопределённых окончаний строк. Файлы LF и CRLF сохраняют обнаруженный формат."
+    },
+    "commandDetection": {
+      "checking": "Проверка…",
+      "recheck": "Проверить снова",
+      "failed": "Ошибка обнаружения. Повторите проверку."
     }
   },
   "about": {
@@ -810,6 +786,7 @@
       "moveFile": "Переместить файл",
       "renameFile": "Переименовать файл",
       "quickOpen": "Быстрое открытие",
+      "quickOpenRecent": "Быстрое открытие недавних",
       "changeEncoding": "Изменить кодировку",
       "changeLineEnding": "Изменить конец строки",
       "trailingNewline": "Завершающий перевод строки",
@@ -824,7 +801,8 @@
       "exportFile": "Экспортировать файл",
       "exportFilePdf": "Экспорт в PDF",
       "zoom": "Масштаб",
-      "checkUpdate": "Проверить обновления"
+      "checkUpdate": "Проверить обновления",
+      "addFolder": "Добавить папку…"
     },
     "edit": {
       "undo": "Отменить",
@@ -903,6 +881,8 @@
       "toggleTypewriterMode": "Режим печатной машинки",
       "toggleFocusMode": "Режим фокусировки",
       "toggleSidebar": "Переключить боковую панель",
+      "outlineCollapseAll": "Оглавление: Свернуть всё",
+      "outlineExpandAll": "Оглавление: Развернуть всё",
       "toggleToc": "Переключить оглавление",
       "toggleTabbar": "Переключить панель вкладок",
       "toggleDevTools": "Переключить инструменты разработчика",
@@ -946,18 +926,14 @@
     "changesWillBeLost": "Изменения будут потеряны",
     "close": "Закрыть",
     "dontSave": "Не сохранять",
-    "file": "Файл",
     "fileExists": "Файл существует {filename}",
-    "files": "Файлы",
     "importWarning": "Предупреждение импорта",
     "installPandoc": "Pandoc не найден. Установите его или задайте переменную окружения MARKTEXT_PANDOC с путём к бинарнику pandoc и перезапустите MarkText.",
     "exportWarning": "Предупреждение экспорта",
     "exportWarningMore": "…и ещё {count}",
-    "keepOpen": "Оставить открытым",
     "replace": "Заменить",
     "save": "Сохранить",
     "saveChanges": "Сохранить изменения",
-    "saveFailure": "Ошибка сохранения",
     "unsafeFileTitle": "Потенциально небезопасный файл",
     "unsafeFileMessage": "Эта ссылка открывает файл, который может выполнять код",
     "unsafeFileDetail": "\"{name}\" — исполняемый файл или скрипт. Его открытие может запустить программы на вашем компьютере. Продолжайте только если доверяете этому документу.",
@@ -968,10 +944,8 @@
     "copyError": "Ошибка копирования",
     "initializationFailed": "Ошибка инициализации {hint}",
     "otherInstanceDetected": "Другой экземпляр MarkText уже запущен",
-    "report": "Сообщить",
     "startupError": "Ошибка запуска",
     "terminatedDueToError": "Завершено из-за ошибки",
-    "unexpectedErrorWithMessage": "Непредвиденная ошибка с сообщением {message}",
     "unexpectedMainProcess": "Непредвиденная ошибка главного процесса",
     "unexpectedRendererProcess": "Непредвиденная ошибка процесса отрисовки"
   },
@@ -981,7 +955,6 @@
   },
   "store": {
     "editor": {
-      "anchorLinkCopied": "Ссылка-якорь скопирована",
       "tabNotFound": "Вкладка не найдена",
       "tocItemNotFound": "Элемент оглавления {key} не найден",
       "errorLoadingTabTitle": "Ошибка загрузки вкладки",
@@ -1002,6 +975,11 @@
     "unexpectedError": "Непредвиденная ошибка проверки орфографии"
   },
   "editor": {
+    "imageDrop": {
+      "saveTitle": "Сохраните документ, чтобы использовать относительную папку изображений",
+      "saveMessage": "После сохранения документа изображение будет помещено в настроенную относительную папку. При отмене изображение будет помещено в общую папку изображений.",
+      "failed": "Не удалось вставить изображение"
+    },
     "export": {
       "error": "Ошибка экспорта",
       "errorExporting": "Ошибка экспорта файла {type}",
@@ -1034,10 +1012,7 @@
       "error": "Ошибка печати \"{title}\"",
       "failed": "Не удалось выполнить печать"
     },
-    "sourceCode": {
-      "cursorNullComment": "Комментарий о нулевом курсоре",
-      "imageStructureDeletedComment": "Комментарий об удалённой структуре изображения"
-    },
+    "sourceCode": {},
     "spellcheck": {
       "disabledError": "Ошибка: проверка орфографии отключена",
       "errorSwitchingLanguage": "Ошибка переключения языка проверки орфографии {languageCode}",
@@ -1062,7 +1037,6 @@
     "closeSave": "Перейти в режим редактирования и сохранить",
     "exportSource": "Выберите для экспорта путь, отличный от пути исходного файла.",
     "unavailable": "Недоступно в режиме чтения",
-    "skipped": "Документы только для чтения с несохранёнными изменениями были пропущены.",
     "viewImage": "Просмотреть изображение",
     "copyLink": "Копировать адрес ссылки",
     "resumed": "Режим редактирования включён. Автосохранение возобновлено."

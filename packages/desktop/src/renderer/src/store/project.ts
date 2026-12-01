@@ -1,4 +1,4 @@
-import { nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
   addFile,
@@ -7,19 +7,29 @@ import {
   unlinkDirectory,
   resortTree,
   updateFileMtime,
-  expandAncestors
+  expandAncestors,
+  findTreeNode
 } from './treeCtrl'
 import { usePreferencesStore } from './preferences'
 import bus from '../bus'
 import { create, paste, rename, type FileCreateType, type PasteOptions } from '../util/fileSystem'
 import { PATH_SEPARATOR } from '../config'
 import notice from '../services/notification'
-import { getFileStateFromData } from './help'
 import { useLayoutStore } from './layout'
 import { useEditorStore } from './editor'
-import { debouncedSendBufferedState } from './bufferedState'
+import { scheduleWindowCheckpoint } from './checkpoint'
 import type { TreeNode, TreeFolderNode } from '../components/sideBar/types'
 import type { FileChangeDetail } from '@shared/types/files'
+import {
+  STATE_LIMITS,
+  type ProjectViewState,
+  type WorkspaceDescriptor
+} from '@shared/types/applicationState'
+import {
+  type ProjectRoot,
+  type ProjectRootsSnapshot
+} from '@shared/types/project'
+import { t } from '../i18n'
 
 type ProjectTree = TreeNode
 type TreeChange = FileChangeDetail
@@ -48,19 +58,25 @@ const createProjectRoot = (pathname: string): ProjectTree | null => {
   }
 }
 
-interface BufferedProjectState {
-  rootDirectory: string
+export interface RootView extends ProjectRoot {
+  tree: ProjectTree
+  collapsedPaths: Set<string>
+  restoring: boolean
 }
 
-const createBufferedProjectState = (state: unknown): BufferedProjectState => {
-  const s = (state || {}) as { rootDirectory?: string; projectTree?: { pathname?: string } }
-  return {
-    rootDirectory: normalizeProjectRoot(s.rootDirectory || s.projectTree?.pathname)
-  }
+const isWithinRoot = (root: string, pathname: string): boolean => {
+  const relative = window.path.relative(root, pathname)
+  return (
+    relative === '' ||
+    (relative !== '..' &&
+      !relative.startsWith(`..${PATH_SEPARATOR}`) &&
+      !window.path.isAbsolute(relative))
+  )
 }
 
-interface OpenProjectOptions {
-  scheduleBufferUpdate?: boolean
+const visitFolders = (tree: TreeFolderNode, visit: (folder: TreeFolderNode) => void): void => {
+  visit(tree)
+  for (const folder of tree.folders) visitFolders(folder, visit)
 }
 
 interface CreateCacheEntry {
@@ -72,11 +88,6 @@ interface ClipboardEntry {
   type: 'copy' | 'cut' | string
   src: string
   dest?: string
-}
-
-interface PendingEvent {
-  type: string
-  change: TreeChange
 }
 
 export const useProjectStore = defineStore('project', () => {
@@ -92,114 +103,248 @@ export const useProjectStore = defineStore('project', () => {
   // the row components) so the click-away handler can commit the edit.
   const nameInputValue = ref<string>('')
   const clipboard = ref<ClipboardEntry | null>(null)
-  const projectTree = ref<ProjectTree | null>(null)
+  const restoringSession = ref(false)
+  const roots = ref<RootView[]>([])
+  const availableRoots = computed(() => roots.value.filter((root) => root.status === 'ready'))
+  const projectTree = computed<ProjectTree | null>(() => {
+    const currentFile = useEditorStore().currentFile
+    if (currentFile)
+      return currentFile.pathname ? (FIND_ROOT(currentFile.pathname)?.tree ?? null) : null
+    return roots.value.length === 1 ? roots.value[0].tree : null
+  })
+  let revision = 0
   const treeVersion = ref(0)
-  const pendingTreeEvents = ref<PendingEvent[]>([])
+  const movingSource = ref<string | null>(null)
 
   const preferencesStore = usePreferencesStore()
 
   watch(
     [() => preferencesStore.fileSortBy, () => preferencesStore.fileSortOrder],
     ([sortBy, sortOrder]) => {
-      if (projectTree.value) {
-        resortTree(projectTree.value, String(sortBy), String(sortOrder))
+      for (const root of roots.value) {
+        resortTree(root.tree, String(sortBy), String(sortOrder))
       }
     }
   )
 
-  function OPEN_PROJECT(
-    pathname: string,
-    { scheduleBufferUpdate = true }: OpenProjectOptions = {}
-  ): void {
+  function FIND_ROOT(pathname: string): RootView | undefined {
+    return roots.value.find(
+      (root) => isWithinRoot(root.pathname, pathname) || isWithinRoot(root.key, pathname)
+    )
+  }
+
+  function ROOT_BASE(pathname: string): string | undefined {
+    const root = FIND_ROOT(pathname)
+    return root ? (isWithinRoot(root.pathname, pathname) ? root.pathname : root.key) : undefined
+  }
+
+  function TREE_PATH(pathname: string): string {
+    const root = FIND_ROOT(pathname)
+    const base = ROOT_BASE(pathname)
+    return root && base && base !== root.pathname
+      ? window.path.join(root.pathname, window.path.relative(base, pathname))
+      : pathname
+  }
+
+  function FIND_TREE_NODE(pathname: string) {
+    const root = FIND_ROOT(pathname)
+    return root ? findTreeNode(root.tree, TREE_PATH(pathname)) : undefined
+  }
+
+  function GET_DEFAULT_DIRECTORY(): string {
+    const selected =
+      typeof activeItem.value?.pathname === 'string'
+        ? FIND_ROOT(activeItem.value.pathname)
+        : undefined
+    if (selected?.status === 'ready') return selected.pathname
+    return availableRoots.value.length === 1 ? availableRoots.value[0].pathname : ''
+  }
+
+  function ROOT_LABEL(root: RootView): string {
+    const name = root.tree.name
+    return roots.value.filter((item) => item.tree.name === name).length > 1
+      ? `${name} — ${window.path.dirname(root.pathname)}`
+      : name
+  }
+
+  function FILE_LABEL(pathname: string): string {
+    const root = FIND_ROOT(pathname)
+    const base = ROOT_BASE(pathname)
+    return root && base ? `${ROOT_LABEL(root)} / ${window.path.relative(base, pathname)}` : pathname
+  }
+
+  function SHOW_FILES(scheduleBufferUpdate = true): void {
     const layoutStore = useLayoutStore()
-    const tree = createProjectRoot(pathname)
-    if (!tree) return
-
-    projectTree.value = tree
-    // The old tree's selection and in-progress name inputs do not survive a new root.
-    activeItem.value = {}
-    CLEAR_NAME_INPUT_STATE()
-
-    const layout = {
-      rightColumn: 'files',
-      showSideBar: true,
-      showTabBar: true
-    }
-    layoutStore.SET_LAYOUT(layout, { scheduleBufferUpdate })
+    layoutStore.SET_LAYOUT({ rightColumn: 'files', showSideBar: true })
     layoutStore.DISPATCH_LAYOUT_MENU_ITEMS()
-
-    for (const event of pendingTreeEvents.value) {
-      _processTreeEvent(event.type, event.change)
-    }
-    pendingTreeEvents.value = []
-
-    if (scheduleBufferUpdate) {
-      debouncedSendBufferedState()
-    }
+    if (scheduleBufferUpdate) scheduleWindowCheckpoint()
   }
 
-  function CREATE_BUFFERED_STATE(): BufferedProjectState {
-    return createBufferedProjectState({
-      projectTree: projectTree.value
+  function APPLY_ROOTS(snapshot: ProjectRootsSnapshot): void {
+    if (snapshot.revision <= revision) return
+    revision = snapshot.revision
+    if (snapshot.reason === 'restore') restoringSession.value = true
+    const removedIndex = roots.value.findIndex((root) => root.key === snapshot.targetKey)
+    roots.value = snapshot.roots.map((root) => {
+      const existing = roots.value.find(
+        (item) => item.key === root.key && item.watchToken === root.watchToken
+      )
+      if (existing) {
+        Object.assign(existing, root)
+        if (root.status === 'ready') existing.restoring = false
+        return existing
+      }
+      const previous = roots.value.find((item) => item.key === root.key)
+      const collapsedPaths = new Set(previous ? collectCollapsed(previous) : [])
+      const tree = createProjectRoot(root.pathname)!
+      tree.isCollapsed = collapsedPaths.has('')
+      return { ...root, tree, collapsedPaths, restoring: !!previous }
     })
+    treeVersion.value++
+    if (activeItem.value?.pathname && !FIND_ROOT(activeItem.value.pathname)) activeItem.value = {}
+    if (snapshot.reason === 'replace' || snapshot.reason === 'remove') CLEAR_NAME_INPUT_STATE()
+    if (['add', 'replace', 'reveal'].includes(snapshot.reason)) {
+      SHOW_FILES()
+      nextTick(() => bus.emit('SIDEBAR::focus-root', snapshot.targetKey))
+      if (snapshot.reason === 'reveal')
+        notice.notify({
+          title: t('menu.file.addFolder'),
+          type: 'info',
+          message: t('sideBar.tree.folderAlreadyAdded')
+        })
+    }
+    if (snapshot.reason === 'remove') {
+      nextTick(() =>
+        bus.emit(
+          'SIDEBAR::focus-root',
+          roots.value[Math.min(Math.max(removedIndex, 0), roots.value.length - 1)]?.key
+        )
+      )
+    }
+    if (snapshot.reason !== 'restore') scheduleWindowCheckpoint()
   }
 
-  function RESTORE_BUFFERED_STATE(state: unknown): void {
-    const { rootDirectory } = createBufferedProjectState(state)
-    if (rootDirectory) {
-      if (projectTree.value?.pathname === rootDirectory) return
-      OPEN_PROJECT(rootDirectory, { scheduleBufferUpdate: false })
-    } else {
-      projectTree.value = null
-      pendingTreeEvents.value = []
-      activeItem.value = {}
-      CLEAR_NAME_INPUT_STATE()
+  function collectCollapsed(root: RootView): string[] {
+    const paths: string[] = []
+    visitFolders(root.tree, (folder) => {
+      if (folder.isCollapsed) paths.push(window.path.relative(root.pathname, folder.pathname))
+    })
+    return root.restoring || root.status === 'unavailable'
+      ? [...new Set([...root.collapsedPaths, ...paths])]
+      : paths
+  }
+
+  const safeCollapsedPaths = (paths: string[]): string[] =>
+    [
+      ...new Set(
+        paths.filter(
+          (relative) =>
+            typeof relative === 'string' &&
+            !/^(?:[A-Za-z]:|[\\/])/.test(relative) &&
+            !relative.split(/[\\/]/).includes('..')
+        )
+      )
+    ].slice(0, STATE_LIMITS.collapsedPathsPerRoot)
+
+  const matchesWorkspaceRoot = (root: RootView, descriptor: WorkspaceDescriptor['roots'][number]): boolean =>
+    window.path.normalize(root.key) === window.path.normalize(descriptor.location.canonicalPath) ||
+    window.path.normalize(root.pathname) === window.path.normalize(descriptor.location.path)
+
+  function CAPTURE_PROJECT_VIEW(workspace: WorkspaceDescriptor | null): ProjectViewState {
+    return {
+      roots: (workspace?.roots ?? []).map((descriptor) => {
+        const root = roots.value.find(root => matchesWorkspaceRoot(root, descriptor))
+        return {
+          rootId: descriptor.id,
+          collapsedPaths: root ? safeCollapsedPaths(collectCollapsed(root)) : []
+        }
+      })
     }
+  }
+
+  function RESTORE_PROJECT_VIEW(
+    workspace: WorkspaceDescriptor | null,
+    state: ProjectViewState
+  ): void {
+    restoringSession.value = false
+    for (const root of roots.value) {
+      const descriptor = workspace?.roots.find(item => matchesWorkspaceRoot(root, item))
+      const entry = descriptor
+        ? state.roots.find((entry) => entry.rootId === descriptor.id)
+        : undefined
+      if (!entry) {
+        visitFolders(root.tree, folder => { folder.isCollapsed = folder !== root.tree })
+        root.collapsedPaths = new Set(collectCollapsed(root))
+        root.restoring = false
+        continue
+      }
+      restoringSession.value = true
+      root.collapsedPaths = new Set(safeCollapsedPaths(entry.collapsedPaths))
+      root.restoring = true
+      visitFolders(root.tree, (folder) => {
+        folder.isCollapsed = root.collapsedPaths.has(
+          window.path.relative(root.pathname, folder.pathname)
+        )
+      })
+    }
+    treeVersion.value++
   }
 
   function LISTEN_FOR_LOAD_PROJECT(): void {
-    window.electron.ipcRenderer.on('mt::open-directory', (_e, pathname) => {
-      OPEN_PROJECT(String(pathname))
-    })
+    window.electron.ipcRenderer.on('mt::project-roots-changed', (_e, snapshot) =>
+      APPLY_ROOTS(snapshot)
+    )
   }
 
   function LISTEN_FOR_UPDATE_PROJECT(): void {
     window.electron.ipcRenderer.on('mt::update-object-tree', (_e, payload) => {
-      const { type, change } = (payload as { type: string; change: TreeChange }) ?? {}
-      if (!projectTree.value) {
-        pendingTreeEvents.value.push({ type, change })
-        return
-      }
-      _processTreeEvent(type, change)
+      const { type, change, rootKey, watchToken } = payload
+      const root = roots.value.find(
+        (item) => item.key === rootKey && item.watchToken === watchToken
+      )
+      if (!root || !isWithinRoot(root.pathname, change.pathname)) return
+      _processTreeEvent(root, type, change)
     })
   }
 
-  function _processTreeEvent(type: string, change: TreeChange): void {
+  function _processTreeEvent(root: RootView, type: string, change: TreeChange): void {
     const editorStore = useEditorStore()
     switch (type) {
       case 'add': {
-        const { pathname, data, isMarkdown } = change
-        addFile(projectTree.value!, change as Parameters<typeof addFile>[1], String(preferencesStore.fileSortBy), String(preferencesStore.fileSortOrder))
+        const { pathname, isMarkdown } = change
+        addFile(
+          root.tree,
+          change as Parameters<typeof addFile>[1],
+          String(preferencesStore.fileSortBy),
+          String(preferencesStore.fileSortOrder)
+        )
         if (isMarkdown && newFileNameCache.value && pathname === newFileNameCache.value) {
-          const fileState = getFileStateFromData(data as Record<string, unknown>)
-          editorStore.UPDATE_CURRENT_FILE(fileState)
+          window.electron.ipcRenderer.send('mt::open-file', pathname, {})
           newFileNameCache.value = ''
         }
         break
       }
       case 'unlink':
-        unlinkFile(projectTree.value!, change)
-        editorStore.SET_SAVE_STATUS_WHEN_REMOVE(change)
+        unlinkFile(root.tree, change)
+        // Relocation preserves the save state; its old-path unlink is not an external deletion.
+        if (!movingSource.value || !isWithinRoot(movingSource.value, change.pathname)) {
+          editorStore.SET_SAVE_STATUS_WHEN_REMOVE(change)
+        }
         break
       case 'addDir':
-        addDirectory(projectTree.value!, change)
+        addDirectory(root.tree, change)
         break
       case 'unlinkDir':
-        unlinkDirectory(projectTree.value!, change)
+        unlinkDirectory(root.tree, change)
         break
       case 'change':
         if (change?.mtimeMs !== undefined) {
-          updateFileMtime(projectTree.value!, change as Parameters<typeof updateFileMtime>[1], String(preferencesStore.fileSortBy), String(preferencesStore.fileSortOrder))
+          updateFileMtime(
+            root.tree,
+            change as Parameters<typeof updateFileMtime>[1],
+            String(preferencesStore.fileSortBy),
+            String(preferencesStore.fileSortOrder)
+          )
         }
         break
       default:
@@ -210,6 +355,22 @@ export const useProjectStore = defineStore('project', () => {
     }
 
     // The mutations above are in place, so watchers need a counter to react to.
+    if (root.restoring && (type === 'add' || type === 'addDir')) {
+      const directory = type === 'addDir' ? change.pathname : window.path.dirname(change.pathname)
+      const parts = window.path
+        .relative(root.pathname, directory)
+        .split(PATH_SEPARATOR)
+        .filter(Boolean)
+      let folder = root.tree
+      for (const part of parts) {
+        const child = folder.folders.find((item) => item.name === part)
+        if (!child) break
+        child.isCollapsed = root.collapsedPaths.has(
+          window.path.relative(root.pathname, child.pathname)
+        )
+        folder = child
+      }
+    }
     treeVersion.value++
   }
 
@@ -220,14 +381,26 @@ export const useProjectStore = defineStore('project', () => {
 
   /** Expands the folders leading to `pathname`; false when it is not in the tree. */
   function REVEAL_PATH(pathname: string | null | undefined): boolean {
-    if (!pathname || !projectTree.value) return false
-    return expandAncestors(projectTree.value, pathname) !== null
+    if (!pathname) return false
+    const root = FIND_ROOT(pathname)
+    if (!root) return false
+    const expanded = expandAncestors(root.tree, TREE_PATH(pathname)) !== null
+    if (expanded) scheduleWindowCheckpoint()
+    return expanded
   }
 
   function REVEAL_FILE_IN_SIDE_BAR(pathname?: string | null): void {
     const editorStore = useEditorStore()
     const target = pathname ?? editorStore.currentFile?.pathname
     if (!target) return
+    if (!FIND_ROOT(target)) {
+      notice.notify({
+        title: t('sideBar.icons.files'),
+        type: 'info',
+        message: t('sideBar.tree.fileOutsideFolders')
+      })
+      return
+    }
 
     const layoutStore = useLayoutStore()
     layoutStore.SET_LAYOUT({ showSideBar: true, rightColumn: 'files' })
@@ -262,10 +435,17 @@ export const useProjectStore = defineStore('project', () => {
 
   function SET_FOLDER_COLLAPSED(folder: TreeFolderNode, isCollapsed: boolean): void {
     folder.isCollapsed = isCollapsed
+    const root = FIND_ROOT(folder.pathname)
+    if (root) {
+      const relative = window.path.relative(root.pathname, folder.pathname)
+      root.collapsedPaths.delete(relative)
+      if (isCollapsed) root.collapsedPaths.add(relative)
+    }
+    scheduleWindowCheckpoint()
   }
 
   function ASK_FOR_OPEN_PROJECT(): void {
-    window.electron.ipcRenderer.send('mt::ask-for-open-project-in-sidebar')
+    window.electron.ipcRenderer.send('mt::cmd-add-folder')
   }
 
   let stopSidebarContextMenu: (() => void) | null = null
@@ -470,11 +650,21 @@ export const useProjectStore = defineStore('project', () => {
     nameInputValue,
     clipboard,
     projectTree,
+    restoringSession,
+    roots,
+    availableRoots,
+    FIND_ROOT,
+    ROOT_BASE,
+    TREE_PATH,
+    FIND_TREE_NODE,
+    GET_DEFAULT_DIRECTORY,
+    ROOT_LABEL,
+    FILE_LABEL,
+    APPLY_ROOTS,
     treeVersion,
-    pendingTreeEvents,
-    OPEN_PROJECT,
-    CREATE_BUFFERED_STATE,
-    RESTORE_BUFFERED_STATE,
+    movingSource,
+    CAPTURE_PROJECT_VIEW,
+    RESTORE_PROJECT_VIEW,
     LISTEN_FOR_LOAD_PROJECT,
     LISTEN_FOR_UPDATE_PROJECT,
     CHANGE_ACTIVE_ITEM,
